@@ -1,3 +1,4 @@
+from typing import Literal
 from pydantic import BaseModel, Field, EmailStr
 
 class User(BaseModel):
@@ -14,3 +15,14 @@ class UserResponse(BaseModel):
     email: EmailStr
     description: str = Field(max_length=50)
     create_at: int
+
+class UpdateData(BaseModel):
+    name: str | None = None
+    description: str | None = Field(default=None, max_length=50)
+
+class Enable2FA(BaseModel):
+    type: Literal["email", "otp"]
+
+class Enable2FAResponse(BaseModel):
+    enable_2fa: bool
+    type: Literal["email", "otp"]

@@ -8,6 +8,7 @@ from app.websocket.tools.deps import WSDependsParams
 from app.websocket.tools.manager import ConnectionManager, manager
 
 
+# needs improvement
 class RouterParams:
     async def get_signature_data(
         self,

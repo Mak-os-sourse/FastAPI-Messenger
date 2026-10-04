@@ -60,7 +60,7 @@ class ObjectCrud[T: Base]:
 
     async def delete(self, session: ObjectSession, id: int, **kargs: Any) -> None:
         await self.db_crud.delete(session.db, id=id, **kargs)
-        await self.cache_crud.pattern_delete(session.redis, **kargs)
+        await self.cache_crud.pattern_delete(session.redis, id=id, **kargs)
 
     async def update(self, session: ObjectSession, id: int, **kargs: Any) -> T:
         result = await self.db_crud.update(session.db, id=id, **kargs)

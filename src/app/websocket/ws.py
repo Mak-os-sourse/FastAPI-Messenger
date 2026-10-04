@@ -31,8 +31,9 @@ async def ws_endpoint(
                 return
             await dp.execute_request(ws, data=data)
 
+    # slop, don`t work
     async def wait_notification(ws: WebSocket, user_id: int) -> None:
-        data = await chat_relationships_crud.get_all(session, user_id=user_id)
+        data = await chat_relationships_crud.get_all(session, user_id=user_id)  # type: ignore[arg-type]
         channel_ids = [item.chat_id for item in data]
         await notification_messeges.subscribe(redis, user_id=user_id, channel_ids=channel_ids)
 

@@ -13,6 +13,7 @@ from app.websocket.tools import WSDpends
 security = HTTPBearer()
 
 
+# slop, don`t work
 async def ws_auth_user(
     ws_token: WSToken,
     session: ObjectSession = WSDpends(ObjectSession),

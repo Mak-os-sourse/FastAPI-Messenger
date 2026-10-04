@@ -1,4 +1,4 @@
-from app.crud.base import BaseCRUD
+from app.crud.object import ObjectCrud
 from app.models.invitation import Invitation
 
-invitation_crud = BaseCRUD[Invitation](Invitation)
+invitation_crud = ObjectCrud[Invitation](Invitation)

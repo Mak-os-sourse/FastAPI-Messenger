@@ -1,18 +1,16 @@
 from typing import Literal
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.crud.base import BaseCRUD
+from app.crud.object import ObjectCrud, ObjectSession
 from app.models.chat_group import ChatGroup
 
 
-class ChatCrud(BaseCRUD[ChatGroup]):
+class ChatCrud(ObjectCrud[ChatGroup]):
     def __init__(self) -> None:
         super().__init__(ChatGroup)
 
     async def add(
         self,
-        session: AsyncSession,
+        session: ObjectSession,
         type: Literal["direct", "group"],
         name: str | None = None,
         description: str | None = None,

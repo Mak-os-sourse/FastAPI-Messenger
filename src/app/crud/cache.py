@@ -11,7 +11,7 @@ class CacheCrud:
         self.keys = keys
 
     async def add(self, redis: Redis, data: dict[Any, Any], ex: int | None = None) -> None:
-        await redis.set(self._get_key(data), json.dumps(data), ex=ex)
+        await redis.set(self._get_key(data), json.dumps(data, default=lambda o: None), ex=ex)
 
     async def get(self, redis: Redis, **kargs: Any) -> dict[Any, Any] | None:
         data = await self.get_all(redis, **kargs)
@@ -50,5 +50,5 @@ class CacheCrud:
     def _get_match(self, data: dict[Any, Any]) -> str:
         match = f"{self.prefix}"
         for key, value in data.items():
-            match += f"*{value}:{key}*"
+            match += f"*:{value}:{key}*"
         return match

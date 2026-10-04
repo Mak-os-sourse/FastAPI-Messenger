@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.aws import S3Storage
 from app.core.settings import settings
 from app.crud.chat_relationships import chat_relationships_crud
+from app.crud.object import ObjectSession
 from app.models.chat_group import ChatGroup
 from app.models.chat_relationships import ChatRelationships
 from tests.factories.chat_relationships import ChatRelationshipsFactory
@@ -12,7 +13,7 @@ from tests.factories.user import UserFactory
 from tests.fake import fake
 
 
-async def test_create_chat_group(session: AsyncSession, client: AsyncClient, auth_user):
+async def test_create_chat_group(object_session: ObjectSession, client: AsyncClient, auth_user):
     user = await UserFactory.create()
     auth_user(user)
 
@@ -23,7 +24,9 @@ async def test_create_chat_group(session: AsyncSession, client: AsyncClient, aut
 
     result = res.json()
 
-    data = await chat_relationships_crud.get_one(session, user_id=user.id, chat_id=result["id"])
+    data = await chat_relationships_crud.get_one(
+        object_session, user_id=user.id, chat_id=result["id"]
+    )
 
     assert res.status_code == 200
     assert result["type"] == "public"
@@ -99,7 +102,9 @@ async def test_delete_chat_group(session: AsyncSession, client: AsyncClient, aut
     assert data is None
 
 
-async def test_join_public_chat_group(session: AsyncSession, client: AsyncClient, auth_user):
+async def test_join_public_chat_group(
+    object_session: ObjectSession, client: AsyncClient, auth_user
+):
     user = await UserFactory.create()
     chat = await ChatRelationshipsFactory.create(is_admin=True, chat__type="public")
     auth_user(user)
@@ -108,14 +113,16 @@ async def test_join_public_chat_group(session: AsyncSession, client: AsyncClient
 
     result = res.json()
 
-    data = await chat_relationships_crud.get_one(session, user_id=user.id)
+    data = await chat_relationships_crud.get_one(object_session, user_id=user.id)
 
     assert res.status_code == 200
     assert result["success"]
     assert data is not None
 
 
-async def test_join_private_chat_group(session: AsyncSession, client: AsyncClient, auth_user):
+async def test_join_private_chat_group(
+    object_session: ObjectSession, client: AsyncClient, auth_user
+):
     user = await UserFactory.create()
     chat = await ChatRelationshipsFactory.create(is_admin=True, chat__type="private")
     auth_user(user)
@@ -124,14 +131,16 @@ async def test_join_private_chat_group(session: AsyncSession, client: AsyncClien
 
     result = res.json()
 
-    data = await chat_relationships_crud.get_one(session, user_id=user.id)
+    data = await chat_relationships_crud.get_one(object_session, user_id=user.id)
 
     assert res.status_code == 200
     assert result["success"]
     assert data is None
 
 
-async def test_accept_join_chat_group(session: AsyncSession, client: AsyncClient, auth_user):
+async def test_accept_join_chat_group(
+    object_session: ObjectSession, client: AsyncClient, auth_user
+):
     chat = await ChatRelationshipsFactory.create(is_admin=True)
     invitation = await InvitationFactory.create(chat_id=chat.chat_id)
     auth_user(chat.user)
@@ -144,7 +153,7 @@ async def test_accept_join_chat_group(session: AsyncSession, client: AsyncClient
 
     result = res.json()
 
-    data = await chat_relationships_crud.get_one(session, user_id=invitation.user_id)
+    data = await chat_relationships_crud.get_one(object_session, user_id=invitation.user_id)
 
     assert res.status_code == 200
     assert result["success"]
@@ -169,7 +178,7 @@ async def test_extended_rights_chat_group(client: AsyncClient, auth_user):
     assert chat_two.is_admin
 
 
-async def test_leave_chat_group(session: AsyncSession, client: AsyncClient, auth_user):
+async def test_leave_chat_group(session: ObjectSession, client: AsyncClient, auth_user):
     chat = await ChatRelationshipsFactory.create(is_admin=False)
     auth_user(chat.user)
 

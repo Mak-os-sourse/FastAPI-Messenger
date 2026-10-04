@@ -1,16 +1,14 @@
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.crud.base import BaseCRUD
+from app.crud.object import ObjectCrud, ObjectSession
 from app.models.messege import Messege
 
 
-class MessegeCrud(BaseCRUD[Messege]):
+class MessegeCrud(ObjectCrud[Messege]):
     def __init__(self) -> None:
         super().__init__(Messege)
 
     async def add(
         self,
-        session: AsyncSession,
+        session: ObjectSession,
         chat_id: int,
         user_id: int,
         content: str,

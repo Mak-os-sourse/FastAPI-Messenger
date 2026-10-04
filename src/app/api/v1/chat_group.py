@@ -1,13 +1,12 @@
 from pathlib import Path
 
 from fastapi import APIRouter, Body, Depends, UploadFile
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db import db
 from app.core.settings import settings
 from app.crud.chat_group import chat_group_crud
 from app.crud.chat_relationships import chat_relationships_crud
 from app.crud.invitation import invitation_crud
+from app.crud.object import ObjectSession
 from app.deps.auth import auth_user
 from app.deps.chat import get_chat_admin
 from app.deps.file import get_image
@@ -30,7 +29,7 @@ router = APIRouter(prefix="/chat/group", tags=["Chat-group"])
 async def creat_chat(
     user: User = Depends(auth_user),
     create_chat: CreateGroupChat = Body(),
-    session: AsyncSession = Depends(db.get_session),
+    session: ObjectSession = Depends(),
 ) -> ChatGroupResponse:
     chat = await chat_group_crud.add(session, **create_chat.model_dump())
     await chat_relationships_crud.add(session, chat_id=chat.id, user_id=user.id, is_admin=True)
@@ -41,19 +40,19 @@ async def creat_chat(
 async def update_chat(
     relation: ChatRelationships = Depends(get_chat_admin),
     update_chat: UpdateChat = Body(),
-    session: AsyncSession = Depends(db.get_session),
+    session: ObjectSession = Depends(),
 ) -> ChatGroupResponse:
     data = update_chat.model_dump(exclude_none=True)
-    result = await chat_group_crud.update(session, id=relation.id, **data)
+    result = await chat_group_crud.update(session, id=relation.chat_id, **data)
     return ChatGroupResponse(**result.model_dump())
 
 
 @router.delete("/delete", response_model=Success)
 async def delete_chat(
     relation: ChatRelationships = Depends(get_chat_admin),
-    session: AsyncSession = Depends(db.get_session),
+    session: ObjectSession = Depends(),
 ) -> Success:
-    await chat_group_crud.delete(session, id=relation.id)
+    await chat_group_crud.delete(session, id=relation.chat_id)
     return Success(success=True)
 
 
@@ -61,7 +60,7 @@ async def delete_chat(
 async def update_avatar(
     relation: ChatRelationships = Depends(get_chat_admin),
     image: UploadFile = Depends(get_image),
-    session: AsyncSession = Depends(db.get_session),
+    session: ObjectSession = Depends(),
 ) -> Success:
     suffix = Path(image.filename or "base.png").suffix
     await avatar_manager.save(
@@ -72,7 +71,7 @@ async def update_avatar(
     )
     await chat_group_crud.update(
         session,
-        relation.id,
+        relation.chat_id,
         image=avatar_manager.get_url_file(id=relation.id, bucket=settings.s3.chat_bucket),
     )
     return Success(success=True)
@@ -82,7 +81,7 @@ async def update_avatar(
 async def join_user(
     user: User = Depends(auth_user),
     chat_id: int = Body(embed=True),
-    session: AsyncSession = Depends(db.get_session),
+    session: ObjectSession = Depends(),
 ) -> Success:
     chat_relationships = await chat_relationships_crud.get_one(
         session,
@@ -103,9 +102,9 @@ async def join_user(
 
 @router.post("/accept-join", response_model=Success)
 async def accept_join(
-    chat: ChatRelationships = Depends(get_chat_admin),
+    relation: ChatRelationships = Depends(get_chat_admin),
     accept_join: AcceptJoin = Body(),
-    session: AsyncSession = Depends(db.get_session),
+    session: ObjectSession = Depends(),
 ) -> Success:
     invitation = await invitation_crud.get_one(session, id=accept_join.invitation_id)
 
@@ -114,7 +113,7 @@ async def accept_join(
 
     await chat_relationships_crud.add(
         session,
-        chat_id=chat.chat_id,
+        chat_id=relation.chat_id,
         user_id=invitation.user_id,
         is_admin=accept_join.is_admin,
     )
@@ -123,11 +122,13 @@ async def accept_join(
 
 @router.post("/extended-rights", response_model=Success)
 async def extended_rights(
-    chat: ChatRelationships = Depends(get_chat_admin),
+    relation: ChatRelationships = Depends(get_chat_admin),
     user_id: int = Body(embed=True),
-    session: AsyncSession = Depends(db.get_session),
+    session: ObjectSession = Depends(),
 ) -> Success:
-    await chat_relationships_crud.extended_rights(session, user_id=user_id, chat_id=chat.chat_id)
+    await chat_relationships_crud.extended_rights(
+        session, user_id=user_id, chat_id=relation.chat_id
+    )
     return Success(success=True)
 
 
@@ -135,7 +136,7 @@ async def extended_rights(
 async def leave(
     user: User = Depends(auth_user),
     chat_id: int = Body(embed=True),
-    session: AsyncSession = Depends(db.get_session),
+    session: ObjectSession = Depends(),
 ) -> Success:
     await chat_relationships_crud.leave(session, chat_id=chat_id, user_id=user.id)
     return Success(success=True)

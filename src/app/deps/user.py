@@ -1,7 +1,6 @@
 from fastapi import Depends, Query
 
-from app.crud.object import ObjectSession
-from app.crud.user import user_crud
+from app.crud import ObjectSession, user_crud
 from app.exc.user import UserNotFoud
 from app.models.user import User
 

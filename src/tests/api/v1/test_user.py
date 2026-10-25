@@ -1,4 +1,7 @@
+from io import BytesIO
+
 from httpx import AsyncClient
+from PIL import Image
 
 from app.aws import S3Storage
 from app.core.settings import settings
@@ -23,8 +26,8 @@ async def test_update_user(client: AsyncClient, auth_user):
     user = await UserFactory.create()
     auth_user(user)
 
-    res = await client.put(
-        "user/data/update",
+    res = await client.patch(
+        "user/update",
         json={
             "name": new_name,
         },
@@ -34,6 +37,24 @@ async def test_update_user(client: AsyncClient, auth_user):
 
     assert res.status_code == 200
     assert result["name"] == new_name
+
+
+async def test_settings_set_user(client: AsyncClient, auth_user):
+    user = await UserFactory.create()
+    auth_user(user)
+
+    res = await client.patch(
+        "user/settings/set",
+        json={
+            "type_auth": "totp",
+        },
+    )
+
+    result = res.json()
+
+    assert res.status_code == 200
+    assert result["success"]
+    assert user.type_auth == "totp"
 
 
 async def test_delete_user(client: AsyncClient, auth_user):
@@ -52,8 +73,11 @@ async def test_user_update_avatar(client: AsyncClient, storage: S3Storage, auth_
     format = settings.file.base_image_format
     user = await UserFactory.create()
     auth_user(user)
+    buff = BytesIO()
+    image = Image.new("RGB", (1, 1))
+    image.save(buff, "JPEG")
 
-    files = {"image": ("test.jpeg", open("src/tests/test.jpeg", "rb"), "image/jpeg")}  # noqa: SIM115
+    files = {"image": ("test.jpeg", buff, "image/jpeg")}
     res = await client.put("user/avatar/update", files=files)
     result = res.json()
 
@@ -63,27 +87,3 @@ async def test_user_update_avatar(client: AsyncClient, storage: S3Storage, auth_
     assert user.image is not None
     assert result["success"]
     assert content
-
-
-async def test_user_enable_2fa(client: AsyncClient, auth_user):
-    user = await UserFactory.create(type_2fa=None)
-    auth_user(user)
-
-    res = await client.post("user/2fa/enable", json={"type": "email"})
-
-    result = res.json()
-
-    assert res.status_code == 200
-    assert result["success"]
-
-
-async def test_user_disable_2fa(client: AsyncClient, auth_user):
-    user = await UserFactory.create(type_2fa="email")
-    auth_user(user)
-
-    res = await client.post("user/2fa/disable")
-
-    result = res.json()
-
-    assert res.status_code == 200
-    assert result["success"]

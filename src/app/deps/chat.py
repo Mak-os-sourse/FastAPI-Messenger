@@ -1,7 +1,6 @@
 from fastapi import Depends, Query
 
-from app.crud.chat_relationships import chat_relationships_crud
-from app.crud.object import ObjectSession
+from app.crud import ObjectSession, chat_relationships_crud
 from app.deps.auth import auth_user
 from app.exc.chat import UserNotAdminInChat
 from app.models.chat_relationships import ChatRelationships

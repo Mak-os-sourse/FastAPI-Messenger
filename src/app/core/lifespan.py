@@ -11,7 +11,7 @@ from app.models import *
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+async def lifespan() -> AsyncGenerator[None]:
     db.init(settings.db.url)
     cache.init(settings.redis.url)
 
@@ -26,3 +26,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
     await cache.close()
     await s3.close()
+
+
+@asynccontextmanager
+async def lifespan_app(app: FastAPI) -> AsyncGenerator[None]:
+    async with lifespan():
+        yield

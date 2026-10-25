@@ -1,17 +1,15 @@
 from fastapi import APIRouter, Body, Depends, Query
 
-from app.crud.chat_direct import chat_direct_crud
-from app.crud.object import ObjectSession
-from app.crud.user import user_crud
+from app.crud import ObjectSession, chat_direct_crud, user_crud
 from app.deps.auth import auth_user
 from app.exc.chat import ChatAlredyCreated
 from app.exc.user import UserNotFoud
 from app.models.user import User
-from app.schemas.base import Success
 from app.schemas.chat_direct import (
     ChatDirectResponse,
     CreateDirectChat,
 )
+from app.schemas.success import Success
 
 router = APIRouter(prefix="/chat/direct", tags=["Chat-direct"])
 

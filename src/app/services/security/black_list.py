@@ -30,6 +30,7 @@ class BlackList:
         access: str | None = None,
         refresh: str | None = None,
     ) -> tuple[bytes | str | None, bytes | str | None]:
+        """return access, refresh"""
         access_data = None
         refresh_data = None
 

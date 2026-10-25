@@ -9,9 +9,8 @@ from app.core.base import Base
 class Messege(Base):
     __tablename__ = "Messeges"
 
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     chat_id: Mapped[int] = mapped_column()
-    user_id: Mapped[int] = mapped_column(ForeignKey("Users.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("Users.id", ondelete="CASCADE"))
     content: Mapped[str] = mapped_column()
     create_at: Mapped[int] = mapped_column(default=lambda: int(time.time()))
 

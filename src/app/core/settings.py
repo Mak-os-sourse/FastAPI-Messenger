@@ -4,7 +4,8 @@ import dotenv
 from pydantic import BaseModel
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-if os.getenv("TEST") is not None:
+test = bool(os.getenv("TEST", ""))
+if test:
     dotenv.load_dotenv("settings.test.env")
 
 
@@ -45,7 +46,15 @@ class S3Settings(BaseModel):
     chat_bucket: str
 
 
+class EmailSettings(BaseModel):
+    hostname: str
+    username: str
+    password: str
+
+
 class Settings(BaseSettings):
+    test: bool = test
+
     db: DBSettings
     redis: RedisSettings
     jwt: JWTSettings
@@ -53,6 +62,7 @@ class Settings(BaseSettings):
     verify_code: VerifyCodeSettings
     file: FileSettings
     s3: S3Settings
+    email: EmailSettings
 
     model_config = SettingsConfigDict(env_file="settings.env", env_nested_delimiter="__")
 

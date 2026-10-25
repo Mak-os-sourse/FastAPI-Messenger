@@ -2,10 +2,10 @@ import uvicorn
 from fastapi import FastAPI
 
 from app.api.v1 import router as ws_router
-from app.core.lifespan import lifespan
+from app.core.lifespan import lifespan_app
 from app.websocket.ws import router
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(lifespan=lifespan_app)
 app.include_router(router)
 app.include_router(ws_router)
 

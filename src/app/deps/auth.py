@@ -2,12 +2,11 @@ from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWTError
 
-from app.crud.object import ObjectSession
-from app.crud.user import user_crud
+from app.crud import ObjectSession, user_crud
 from app.exc.auth import InvalidToken, WSInvalidToken
 from app.models.user import User
 from app.schemas.auth import WSToken
-from app.services.security import token
+from app.services.security import black_list, token
 from app.websocket.tools import WSDpends
 
 security = HTTPBearer()
@@ -32,6 +31,10 @@ async def auth_user(
     session: ObjectSession = Depends(),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> User | None:
+    access_data, _ = await black_list.get(session.redis, credentials.credentials)
+    if access_data:
+        raise InvalidToken()
+
     try:
         data = token.decode(credentials.credentials)
 

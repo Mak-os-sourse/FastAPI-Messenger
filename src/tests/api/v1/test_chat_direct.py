@@ -27,7 +27,7 @@ async def test_create_chat_direct(client: AsyncClient, auth_user):
 
 async def test_delete_chat_direct(session: AsyncSession, client: AsyncClient, auth_user):
     user = await UserFactory.create()
-    chat = await ChatDirectFactory.create(user_id_one=user.id, user_id_two=2)
+    chat = await ChatDirectFactory.create(user_id_one=user.id)
     auth_user(user)
 
     res = await client.delete("/chat/direct/delete", params={"chat_id": chat.id})

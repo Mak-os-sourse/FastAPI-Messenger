@@ -1,7 +1,7 @@
 from sqlalchemy import or_
 from sqlalchemy.dialects.postgresql import insert
 
-from app.crud.object import ObjectCrud, ObjectSession
+from app.crud.tools.object import ObjectCrud, ObjectSession
 from app.models.chat_direct import ChatDirect
 
 

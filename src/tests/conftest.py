@@ -12,7 +12,7 @@ from app.aws import S3Storage, get_storage, s3
 from app.core.cache import cache
 from app.core.db import db
 from app.core.settings import settings
-from app.crud.object import ObjectSession
+from app.crud import ObjectSession
 from app.deps.auth import auth_user as auth_user_deps
 from app.deps.auth import ws_auth_user
 from app.main import app

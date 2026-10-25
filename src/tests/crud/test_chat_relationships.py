@@ -1,5 +1,4 @@
-from app.crud.chat_relationships import chat_relationships_crud
-from app.crud.object import ObjectSession
+from app.crud import ObjectSession, chat_relationships_crud
 from app.models.chat_relationships import ChatRelationships
 from tests.factories.chat_relationships import ChatRelationshipsFactory
 

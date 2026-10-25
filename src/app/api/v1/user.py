@@ -3,20 +3,22 @@ from pathlib import Path
 from fastapi import APIRouter, Body, Depends, UploadFile
 
 from app.core.settings import settings
-from app.crud.object import ObjectSession
-from app.crud.user import user_crud
+from app.crud import ObjectSession, user_crud
 from app.deps.auth import auth_user
 from app.deps.file import get_image
 from app.models.user import User
-from app.schemas.base import Success
+from app.schemas.success import Success
 from app.schemas.user import (
-    Enable2FA,
-    UpdateData,
+    SetUserData,
+    UpdateUserData,
     UserResponse,
 )
 from app.services.avatar_manager import avatar_manager
+from app.services.generic import view_relation
 
 router = APIRouter(prefix="/user", tags=["User"])
+
+view_relation.add(object_crud=user_crud, model=UserResponse, alias="user")
 
 
 @router.get("/me", response_model=UserResponse)
@@ -24,15 +26,27 @@ async def get_me(user: User = Depends(auth_user)) -> UserResponse:
     return UserResponse(**user.model_dump())
 
 
-@router.put("/data/update", response_model=UserResponse)
+@router.patch("/update", response_model=UserResponse)
 async def update_data(
     user: User = Depends(auth_user),
-    update_data: UpdateData = Body(),
+    update_data: UpdateUserData = Body(),
     session: ObjectSession = Depends(),
 ) -> UserResponse:
-    data = update_data.model_dump(exclude_none=True)
+    data = update_data.model_dump()
     user = await user_crud.update(session, id=user.id, **data)
     return UserResponse(**user.model_dump())
+
+
+@router.patch("/settings/set")
+async def set_data(
+    user: User = Depends(auth_user),
+    set_data: SetUserData = Body(),
+    session: ObjectSession = Depends(),
+) -> Success:
+    data = set_data.model_dump()
+    if data:
+        await user_crud.update(session, id=user.id, **data)
+    return Success(success=True)
 
 
 @router.delete("/delete", response_model=Success)
@@ -62,23 +76,4 @@ async def update_avatar(
         user.id,
         image=avatar_manager.get_url_file(id=user.id, bucket=settings.s3.user_bucket),
     )
-    return Success(success=True)
-
-
-@router.post("/2fa/enable", response_model=Success)
-async def enable_2fa(
-    enable_2fa: Enable2FA = Body(),
-    user: User = Depends(auth_user),
-    session: ObjectSession = Depends(),
-) -> Success:
-    await user_crud.update(session, id=user.id, type_2fa=enable_2fa.type)
-    return Success(success=True)
-
-
-@router.post("/2fa/disable", response_model=Success)
-async def disable_2fa(
-    user: User = Depends(auth_user),
-    session: ObjectSession = Depends(),
-) -> Success:
-    await user_crud.update(session, id=user.id, type_2fa=None)
     return Success(success=True)

@@ -1,10 +1,12 @@
+from io import BytesIO
+
 from httpx import AsyncClient
+from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aws import S3Storage
 from app.core.settings import settings
-from app.crud.chat_relationships import chat_relationships_crud
-from app.crud.object import ObjectSession
+from app.crud import ObjectSession, chat_relationships_crud
 from app.models.chat_group import ChatGroup
 from app.models.chat_relationships import ChatRelationships
 from tests.factories.chat_relationships import ChatRelationshipsFactory
@@ -68,8 +70,11 @@ async def test_chat_update_avatar(client: AsyncClient, storage: S3Storage, auth_
     format = settings.file.base_image_format
     chat = await ChatRelationshipsFactory.create(is_admin=True)
     auth_user(chat.user)
+    buff = BytesIO()
+    image = Image.new("RGB", (1, 1))
+    image.save(buff, "JPEG")
 
-    files = {"image": ("test.jpeg", open("src/tests/test.jpeg", "rb"), "image/jpeg")}  # noqa: SIM115
+    files = {"image": ("test.jpeg", buff, "image/jpeg")}
     res = await client.put(
         "/chat/group/avatar/update",
         files=files,

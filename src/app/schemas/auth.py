@@ -14,7 +14,7 @@ class CreateUser(BaseModel):
     username: str = Field(min_length=4, max_length=30)
     name: str = Field(min_length=4, max_length=30)
     email: EmailStr
-    description: str = Field(max_length=50)
+    description: str | None = Field(max_length=50, default=None)
     password: str = Field(min_length=6, max_length=15)
 
 
@@ -26,7 +26,7 @@ class LoginUser(BaseModel):
 class LoginUserResponse(BaseModel):
     user_id: int
     access_token: str | None = None
-    type_2fa: str | None = None
+    type_auth: str | None = None
 
 
 class VerifyCodeResponse(BaseModel):
@@ -34,4 +34,8 @@ class VerifyCodeResponse(BaseModel):
 
 
 class VerifyCode(BaseModel):
-    code: int
+    code: str
+
+
+class OtpCode(BaseModel):
+    secret_key: str

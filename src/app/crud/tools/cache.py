@@ -31,24 +31,28 @@ class CacheCrud:
         return result
 
     async def delete(self, redis: Redis, **kargs: Any) -> None:
-        keys = self._get_match(kargs)
-        for key in keys:
+        keys = await redis.scan(match=self._get_match(kargs))
+        for key in keys[1]:
             await redis.delete(key)
 
     async def pattern_delete(self, redis: Redis, cursor: int = 0, **kargs: Any) -> None:
-        data = await redis.scan(cursor, match=self._get_match(kargs))
+        data = await redis.scan(cursor, match=self._get_match(kargs, keys_match=True))
         for key in data[1]:
             await redis.delete(key)
 
     def _get_key(self, data: dict[Any, Any]) -> str:
-        result = self.prefix
+        result = self.prefix + ":"
         items = self.keys if self.keys else data.keys()
         for key in items:
-            result += f":{data[key]}:{key}"
+            result += f"{data[key]}:{key}:"
         return result
 
-    def _get_match(self, data: dict[Any, Any]) -> str:
+    def _get_match(self, data: dict[Any, Any], keys_match: bool = False) -> str:
         match = f"{self.prefix}"
         for key, value in data.items():
-            match += f"*:{value}:{key}*"
+            match += f"*:{value}:"
+            if keys_match:
+                match += f"*{key}*:*"
+            else:
+                match += f"{key}:*"
         return match

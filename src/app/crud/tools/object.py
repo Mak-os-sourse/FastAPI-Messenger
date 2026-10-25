@@ -9,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.base import Base
 from app.core.cache import cache
 from app.core.db import db
-from app.crud.base import BaseCRUD
-from app.crud.cache import CacheCrud
+from app.crud.tools.cache import CacheCrud
+from app.crud.tools.db import BaseCRUD
 
 
 @dataclass(slots=True)
@@ -58,12 +58,15 @@ class ObjectCrud[T: Base]:
             result.append(self.model(**item))
         return result
 
+    async def search(self, session: ObjectSession, **fields: Any) -> Sequence[T]:
+        return await self.db_crud.search(session.db, **fields)
+
     async def delete(self, session: ObjectSession, id: int, **kargs: Any) -> None:
         await self.db_crud.delete(session.db, id=id, **kargs)
         await self.cache_crud.pattern_delete(session.redis, id=id, **kargs)
 
     async def update(self, session: ObjectSession, id: int, **kargs: Any) -> T:
         result = await self.db_crud.update(session.db, id=id, **kargs)
-        data = result.model_dump()
-        await self.cache_crud.add(session.redis, data)
+        await self.cache_crud.delete(session.redis, id=id)
+        await self.cache_crud.add(session.redis, result.model_dump())
         return result

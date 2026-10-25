@@ -94,7 +94,7 @@ async def test_login_user_disable_2fa(client: AsyncClient):
     password = fake.password()
     username = fake.user_name()
 
-    await UserFactory.create(type_2fa=None, username=username, password=hash_lib.hash(password))
+    await UserFactory.create(type_auth=None, username=username, password=hash_lib.hash(password))
 
     res = await client.post(
         "auth/login",
@@ -116,7 +116,7 @@ async def test_login_user_enable_2fa(client: AsyncClient):
     username = fake.user_name()
 
     user = await UserFactory.create(
-        type_2fa="email",
+        type_auth="email",
         username=username,
         password=hash_lib.hash(password),
     )
@@ -134,7 +134,7 @@ async def test_login_user_enable_2fa(client: AsyncClient):
     assert res.status_code == 200
     assert result["user_id"] == user.id
     assert result["access_token"] is None
-    assert result["type_2fa"] is not None
+    assert result["type_auth"] is not None
 
 
 async def test_login_user_error_user_not_found(client: AsyncClient):
@@ -154,7 +154,7 @@ async def test_login_user_error_fail_password(client: AsyncClient):
     username = fake.user_name()
 
     user = await UserFactory.create(
-        type_2fa="email",
+        type_auth="email",
         username=username,
         password=hash_lib.hash(password),
     )
@@ -190,7 +190,7 @@ async def test_verify_gen_code(redis: Redis, client: AsyncClient):
 async def test_verify_code(redis: Redis, client: AsyncClient):
     user = await UserFactory.create()
 
-    code = 357_659
+    code = "357659"
     key = f"{settings.redis.namespace}:verify-code:user:{user.id}:id"
     await redis.set(key, code)
 
@@ -210,21 +210,22 @@ async def test_verify_code(redis: Redis, client: AsyncClient):
 async def test_verify_code_error_invalid_code(redis: Redis, client: AsyncClient):
     user = await UserFactory.create()
 
-    code = 357_659
+    code = "357659"
     key = f"{settings.redis.namespace}:verify-code:user:{user.id}:id"
     await redis.set(key, code)
 
     res = await client.post(
         "auth/verify-code/verify",
-        json={"code": 412_657},
+        json={"code": "412657"},
         params={"user_id": user.id},
     )
 
     assert res.status_code == 401
 
 
-async def test_gen_qecode(client: AsyncClient):
-    user = await UserFactory.create(secret_key=totp.gen_secret_key())
+async def test_gen_qecode(client: AsyncClient, auth_user):
+    user = await UserFactory.create(type_auth="totp")
+    auth_user(user)
 
     res = await client.post("auth/opt/gen-qrcode", params={"user_id": user.id})
 
@@ -232,13 +233,33 @@ async def test_gen_qecode(client: AsyncClient):
     assert res.content
 
 
-async def test_gen_qecode_error_not_enable_2fa(client: AsyncClient):
+async def test_gen_qecode_error_not_enable_2fa(client: AsyncClient, auth_user):
     user = await UserFactory.create()
+    auth_user(user)
 
     res = await client.post("auth/opt/gen-qrcode", params={"user_id": user.id})
 
     assert res.status_code == 409
     assert res.content
+
+
+async def test_otp_gen(client: AsyncClient, auth_user):
+    user = await UserFactory.create(type_auth="totp")
+    auth_user(user)
+
+    res = await client.post("auth/opt/gen", params={"user_id": user.id})
+
+    assert res.status_code == 200
+    assert res.json()["secret_key"]
+
+
+async def test_otp_gen_error_not_enable_2fa(client: AsyncClient, auth_user):
+    user = await UserFactory.create()
+    auth_user(user)
+
+    res = await client.post("auth/opt/gen", params={"user_id": user.id})
+
+    assert res.status_code == 409
 
 
 async def test_verify_otp(client: AsyncClient, auth_user):

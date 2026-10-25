@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import cache
 from app.core.db import db
-from app.crud.messege import messege_crud
+from app.crud import messege_crud
 from app.deps.auth import ws_auth_user
 from app.models.user import User
 from app.schemas.messege import MessegeResponse, NewMessege, NewMessegeRequest

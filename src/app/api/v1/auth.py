@@ -6,9 +6,8 @@ from redis.asyncio import Redis
 
 from app.core.cache import cache
 from app.core.settings import settings
-from app.crud.object import ObjectSession
-from app.crud.user import user_crud
-from app.deps.auth import security
+from app.crud import ObjectSession, user_crud
+from app.deps.auth import auth_user, security
 from app.deps.user import get_user
 from app.exc.auth import (
     ErrorGenCode,
@@ -24,11 +23,13 @@ from app.schemas.auth import (
     JwtToken,
     LoginUser,
     LoginUserResponse,
+    OtpCode,
     VerifyCode,
     VerifyCodeResponse,
 )
-from app.schemas.base import Success
+from app.schemas.success import Success
 from app.services.security import black_list, hash_lib, token, totp
+from app.tasks.email import send_verify_code
 
 router = APIRouter(prefix="/auth", tags=["User"])
 
@@ -113,8 +114,8 @@ async def login_user(
         raise Unauthorized()
 
     if hash_lib.verify(user_data.password, user.password):
-        if user.type_2fa is not None:
-            return LoginUserResponse(user_id=user.id, type_2fa=user.type_2fa)
+        if user.type_auth is not None:
+            return LoginUserResponse(user_id=user.id, type_auth=user.type_auth)
         refresh, access = token.create_tokens(
             id=user.id,
             username=user.username,
@@ -122,7 +123,7 @@ async def login_user(
         )
         response.set_cookie("token", refresh, httponly=True)
 
-        return LoginUserResponse(user_id=user.id, access_token=access, type_2fa=None)
+        return LoginUserResponse(user_id=user.id, access_token=access, type_auth=None)
     raise Unauthorized
 
 
@@ -131,13 +132,16 @@ async def gen_code(
     user: User = Depends(get_user),
     redis: Redis = Depends(cache.get_redis),
 ) -> VerifyCodeResponse:
+    if user.type_auth != "email":
+        raise NotEnable2FA()
+
     for _ in range(1000):
-        code = random.randint(100000, 999999)
+        code = str(random.randint(100000, 999999))
         key = f"{settings.redis.namespace}:verify-code:user:{user.id}:id"
 
         if (await redis.get(key)) is None:
-            await redis.set(key, code)
-            # email.send bla bla bla
+            await redis.set(key, code, ex=settings.verify_code.interval)
+            await send_verify_code.kiq(code=code, to=user.email)
             return VerifyCodeResponse(send_code=True)
     raise ErrorGenCode()
 
@@ -149,10 +153,13 @@ async def code_verify(
     user: User = Depends(get_user),
     redis: Redis = Depends(cache.get_redis),
 ) -> JwtToken:
+    if user.type_auth != "email":
+        raise NotEnable2FA()
+
     key = f"{settings.redis.namespace}:verify-code:user:{user.id}:id"
     code = await redis.get(key)
 
-    if int(code or "1") == verify_code.code:
+    if code and code == verify_code.code:
         refresh, access = token.create_tokens(id=user.id, username=user.username, email=user.email)
         response.set_cookie("token", refresh, httponly=True)
 
@@ -162,11 +169,26 @@ async def code_verify(
 
 @router.post("/opt/gen-qrcode")
 async def gen_qrcode(
-    user: User = Depends(get_user),
+    user: User = Depends(auth_user),
+    session: ObjectSession = Depends(),
 ) -> Response:
-    if user.secret_key is not None:
+    if user.type_auth == "totp":
+        if not user.secret_key:
+            user = await user_crud.update(session, user.id, secret_key=totp.gen_secret_key())
         qrcode = totp.gen_qrcode(user.secret_key, user.username)
         return Response(qrcode, media_type="image/jpeg")
+    raise NotEnable2FA()
+
+
+@router.post("/opt/gen")
+async def otp_gen(
+    user: User = Depends(auth_user),
+    session: ObjectSession = Depends(),
+) -> OtpCode:
+    if user.type_auth == "totp":
+        if not user.secret_key:
+            user = await user_crud.update(session, user.id, secret_key=totp.gen_secret_key())
+        return OtpCode(secret_key=user.secret_key)
     raise NotEnable2FA()
 
 

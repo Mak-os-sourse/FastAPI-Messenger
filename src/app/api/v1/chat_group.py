@@ -3,23 +3,20 @@ from pathlib import Path
 from fastapi import APIRouter, Body, Depends, UploadFile
 
 from app.core.settings import settings
-from app.crud.chat_group import chat_group_crud
-from app.crud.chat_relationships import chat_relationships_crud
-from app.crud.invitation import invitation_crud
-from app.crud.object import ObjectSession
+from app.crud import ObjectSession, chat_group_crud, chat_relationships_crud, invitation_crud
 from app.deps.auth import auth_user
 from app.deps.chat import get_chat_admin
 from app.deps.file import get_image
 from app.exc.chat import ChatNotFound, InvitationNotFound
 from app.models.chat_relationships import ChatRelationships
 from app.models.user import User
-from app.schemas.base import Success
 from app.schemas.chat_group import (
     AcceptJoin,
     ChatGroupResponse,
     CreateGroupChat,
     UpdateChat,
 )
+from app.schemas.success import Success
 from app.services.avatar_manager import avatar_manager
 
 router = APIRouter(prefix="/chat/group", tags=["Chat-group"])
@@ -72,7 +69,7 @@ async def update_avatar(
     await chat_group_crud.update(
         session,
         relation.chat_id,
-        image=avatar_manager.get_url_file(id=relation.id, bucket=settings.s3.chat_bucket),
+        image=avatar_manager.get_url_file(id=relation.chat_id, bucket=settings.s3.chat_bucket),
     )
     return Success(success=True)
 

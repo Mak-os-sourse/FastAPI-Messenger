@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
+from app.schemas.base import NullType, UpdateData
+
 
 class User(BaseModel):
     id: int
@@ -11,6 +13,9 @@ class User(BaseModel):
     description: str | None = Field(max_length=50)
     password: str = Field(min_length=6, max_length=60)
     create_at: int
+    image: str | None
+    type_status: bool
+    type_auth: Literal["email", "totp"] | None
 
 
 class UserResponse(BaseModel):
@@ -18,15 +23,17 @@ class UserResponse(BaseModel):
     username: str
     name: str
     email: EmailStr
-    description: str
+    description: str | None
     create_at: int
+    image: str | None
+    type_status: bool
 
 
-class UpdateData(BaseModel):
-    name: str | None = Field(default=None, min_length=4, max_length=30)
-    description: str | None = Field(default=None, max_length=50)
-    type_status: Literal["online", "offline", "not-disturb"] | None = None
+class UpdateUserData(UpdateData):
+    name: str | NullType = Field(default=NullType(), min_length=4, max_length=30)
+    description: str | NullType = Field(default=NullType(), max_length=50)
 
 
-class Enable2FA(BaseModel):
-    type: Literal["email", "totp"]
+class SetUserData(UpdateData):
+    type_auth: Literal["email", "totp"] | NullType | None = NullType()
+    type_status: bool | NullType = NullType()

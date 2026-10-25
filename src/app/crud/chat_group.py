@@ -1,6 +1,6 @@
 from typing import Literal
 
-from app.crud.object import ObjectCrud, ObjectSession
+from app.crud.tools.object import ObjectCrud, ObjectSession
 from app.models.chat_group import ChatGroup
 
 

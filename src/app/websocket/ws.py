@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import cache
 from app.core.db import db
-from app.crud.chat_relationships import chat_relationships_crud
+from app.crud import chat_relationships_crud
 from app.services.notification_messeges import notification_messeges
 from app.websocket.routers import router as dp_router
 from app.websocket.tools import Dispatcher, WebSocketNotificationResponse, manager

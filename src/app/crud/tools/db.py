@@ -40,6 +40,14 @@ class BaseCRUD[T: Base]:
             return result[0]
         return None
 
+    async def search(self, session: AsyncSession, **fields: Any) -> Sequence[T]:
+        data = []
+        for key, value in fields.items():
+            data.append(getattr(self.model, key).regexp_match(value))
+        stmt = select(self.model).where(*data)
+        result = await session.scalars(stmt)
+        return result.all()
+
     async def update(self, session: AsyncSession, id: int, **values: Any) -> T:
         stmt = update(self.model).where(self.model.id == id).values(**values).returning(self.model)
         resutl = await session.scalars(stmt)

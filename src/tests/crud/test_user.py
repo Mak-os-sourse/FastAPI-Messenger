@@ -1,5 +1,4 @@
-from app.crud.object import ObjectSession
-from app.crud.user import user_crud
+from app.crud import ObjectSession, user_crud
 from app.models.user import User
 from tests.factories.user import UserFactory
 from tests.fake import fake
@@ -34,6 +33,15 @@ async def test_get_user(object_session: ObjectSession):
     result = await user_crud.get_one(object_session, id=user.id)
 
     assert result.model_dump() == user.model_dump()
+
+
+async def test_search_user(object_session: ObjectSession):
+    user = await UserFactory.create()
+
+    result = await user_crud.search(object_session, name=user.name[:-3])
+
+    assert result
+    assert result[0].id == user.id
 
 
 async def test_update_user(object_session: ObjectSession):

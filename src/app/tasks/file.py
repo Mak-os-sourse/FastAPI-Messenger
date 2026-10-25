@@ -3,12 +3,12 @@ import base64
 from taskiq import TaskiqDepends
 
 from app.aws import S3Storage, get_storage
-from app.core.task_broker import broker
 from app.exc.file import UnsupportedMediaFormat
-from app.services.ffmpeg_tools import FormatFile, ffmpeg_tools
+from app.tasks.broker import broker
+from app.tasks.services.ffmpeg_tools import FormatFile, ffmpeg_tools
 
 
-@broker.task
+@broker.task("save-convert", retry_on_error=True)
 async def save_convert(
     file: str,
     key: str,

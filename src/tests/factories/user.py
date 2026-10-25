@@ -14,5 +14,5 @@ class UserFactory(BaseFactory):
     email = Faker("email")
     description = Faker("text", max_nb_chars=50)
     secret_key = None
-    type_2fa = "email"
-    type_status = None
+    image = None
+    type_auth = "email"

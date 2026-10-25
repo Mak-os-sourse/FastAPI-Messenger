@@ -1,6 +1,6 @@
 from sqlalchemy import delete, update
 
-from app.crud.object import ObjectCrud, ObjectSession
+from app.crud.tools.object import ObjectCrud, ObjectSession
 from app.models.chat_relationships import ChatRelationships
 
 

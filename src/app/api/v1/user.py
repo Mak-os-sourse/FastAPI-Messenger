@@ -6,7 +6,8 @@ from app.core.settings import settings
 from app.crud import ObjectSession, user_crud
 from app.deps.auth import auth_user
 from app.deps.file import get_image
-from app.models.user import User
+from app.deps.session import get_object_session
+from app.models import User
 from app.schemas.success import Success
 from app.schemas.user import (
     SetUserData,
@@ -30,7 +31,7 @@ async def get_me(user: User = Depends(auth_user)) -> UserResponse:
 async def update_data(
     user: User = Depends(auth_user),
     update_data: UpdateUserData = Body(),
-    session: ObjectSession = Depends(),
+    session: ObjectSession = Depends(get_object_session),
 ) -> UserResponse:
     data = update_data.model_dump()
     user = await user_crud.update(session, id=user.id, **data)
@@ -41,7 +42,7 @@ async def update_data(
 async def set_data(
     user: User = Depends(auth_user),
     set_data: SetUserData = Body(),
-    session: ObjectSession = Depends(),
+    session: ObjectSession = Depends(get_object_session),
 ) -> Success:
     data = set_data.model_dump()
     if data:
@@ -52,7 +53,7 @@ async def set_data(
 @router.delete("/delete", response_model=Success)
 async def delete_user(
     user: User = Depends(auth_user),
-    session: ObjectSession = Depends(),
+    session: ObjectSession = Depends(get_object_session),
 ) -> Success:
     await user_crud.delete(session, id=user.id)
     return Success(success=True)
@@ -62,7 +63,7 @@ async def delete_user(
 async def update_avatar(
     user: User = Depends(auth_user),
     image: UploadFile = Depends(get_image),
-    session: ObjectSession = Depends(),
+    session: ObjectSession = Depends(get_object_session),
 ) -> Success:
     suffix = Path(image.filename or "base.png").suffix
     await avatar_manager.save(

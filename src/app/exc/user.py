@@ -8,11 +8,11 @@ class UserAlreadyExists(HTTPException):
         super().__init__(status.HTTP_409_CONFLICT, "User already exists", headers)
 
 
-class Unauthorized(HTTPException):
-    def __init__(self, headers: Mapping[str, str] | None = None):
-        super().__init__(status.HTTP_401_UNAUTHORIZED, "User unauthorized", headers)
-
-
-class UserNotFoud(HTTPException):
+class UserNotFound(HTTPException):
     def __init__(self, headers: Mapping[str, str] | None = None) -> None:
         super().__init__(status.HTTP_404_NOT_FOUND, "User not found", headers)
+
+
+class UserIsNotOwner(HTTPException):
+    def __init__(self, headers: Mapping[str, str] | None = None):
+        super().__init__(status.HTTP_403_FORBIDDEN, "User is not owner", headers)

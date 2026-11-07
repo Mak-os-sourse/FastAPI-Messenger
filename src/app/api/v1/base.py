@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from pydantic import BaseModel
 
 from app.crud import ObjectSession
+from app.deps.session import get_object_session
 from app.schemas.base import SearchQuery
 from app.services.generic import view_relation
 
@@ -14,7 +15,7 @@ router = APIRouter()
 async def get(
     path: str = Path(),
     id: int = Path(),
-    session: ObjectSession = Depends(),
+    session: ObjectSession = Depends(get_object_session),
 ) -> BaseModel | None:
     data = view_relation.get(path)
 
@@ -30,7 +31,7 @@ async def get(
 async def search(
     path: str = Path(),
     search: SearchQuery = Query(),
-    session: ObjectSession = Depends(),
+    session: ObjectSession = Depends(get_object_session),
 ) -> Sequence[BaseModel]:
     data = view_relation.get(path)
 

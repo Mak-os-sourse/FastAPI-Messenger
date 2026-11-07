@@ -1,6 +1,6 @@
 from httpx import AsyncClient
 
-from tests.factories.user import UserFactory
+from tests.factories import UserFactory
 
 
 async def test_get(client: AsyncClient):

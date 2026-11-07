@@ -1,10 +1,12 @@
-from fastapi import APIRouter, Body, Depends, Query
+from fastapi import APIRouter, Body, Depends
 
 from app.crud import ObjectSession, chat_direct_crud, user_crud
 from app.deps.auth import auth_user
-from app.exc.chat import ChatAlredyCreated
-from app.exc.user import UserNotFoud
-from app.models.user import User
+from app.deps.chat import get_chat_direct
+from app.deps.session import get_object_session
+from app.exc.chat import ChatAlreadyCreated
+from app.exc.user import UserNotFound
+from app.models import ChatDirect, User
 from app.schemas.chat_direct import (
     ChatDirectResponse,
     CreateDirectChat,
@@ -18,28 +20,31 @@ router = APIRouter(prefix="/chat/direct", tags=["Chat-direct"])
 async def create_chat(
     user: User = Depends(auth_user),
     create_chat_model: CreateDirectChat = Body(),
-    object_session: ObjectSession = Depends(),
+    object_session: ObjectSession = Depends(get_object_session),
 ) -> ChatDirectResponse:
+    if user.id == create_chat_model.companion_id:
+        raise ChatAlreadyCreated()
+
     companion = await user_crud.get_one(object_session, id=create_chat_model.companion_id)
-
     if companion is None:
-        raise UserNotFoud()
+        raise UserNotFound()
 
-    chat = await chat_direct_crud.add_if_not_exists(
+    chat = await chat_direct_crud.add_on_conflict_do_nothing(
         object_session,
+        "unique_chat_direct",
         user_id_one=user.id,
         user_id_two=create_chat_model.companion_id,
     )
     if chat is None:
-        raise ChatAlredyCreated()
+        raise ChatAlreadyCreated()
+
     return ChatDirectResponse(**chat.model_dump())
 
 
-@router.delete("/delete", response_model=Success)
+@router.delete("/{chat_id}/delete", response_model=Success)
 async def delete_chat(
-    user: User = Depends(auth_user),
-    chat_id: int = Query(embed=True),
-    object_session: ObjectSession = Depends(),
+    chat: ChatDirect = Depends(get_chat_direct),
+    object_session: ObjectSession = Depends(get_object_session),
 ) -> Success:
-    await chat_direct_crud.delete_by_user_id(object_session, id=chat_id, user_id=user.id)
+    await chat_direct_crud.delete(object_session, id=chat.id)
     return Success(success=True)

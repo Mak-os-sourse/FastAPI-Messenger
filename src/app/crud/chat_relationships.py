@@ -1,46 +1,41 @@
-from sqlalchemy import delete, update
+from sqlalchemy import delete, func, select, update
 
 from app.crud.tools.object import ObjectCrud, ObjectSession
-from app.models.chat_relationships import ChatRelationships
+from app.models import ChatRelationships
 
 
 class ChatRelationshipsCrud(ObjectCrud[ChatRelationships]):
     def __init__(self) -> None:
         super().__init__(ChatRelationships)
 
-    async def add(
-        self,
-        session: ObjectSession,
-        chat_id: int,
-        user_id: int,
-        is_admin: bool = False,
-    ) -> ChatRelationships:
-        return await super().add(
-            session=session,
-            chat_id=chat_id,
-            user_id=user_id,
-            is_admin=is_admin,
+    async def role_is_used(self, session: ObjectSession, role_id: int) -> bool:
+        stmt = (
+            select(func.count())
+            .select_from(ChatRelationships)
+            .where(ChatRelationships.role_id == role_id)
         )
+        return bool(await session.db.scalar(stmt))
 
-    async def extended_rights(self, session: ObjectSession, user_id: int, chat_id: int) -> None:
+    async def ban(self, session: ObjectSession, user_id: int, chat_id: int) -> None:
         stmt = (
             update(ChatRelationships)
             .where(ChatRelationships.user_id == user_id, ChatRelationships.chat_id == chat_id)
-            .values(is_admin=True)
+            .values(is_banned=True)
             .returning(ChatRelationships)
         )
         data = await session.db.scalars(stmt)
         await session.db.flush()
-        await self.cache_crud.add(session.redis, data.one().model_dump())
+        if self.cache_crud:
+            await self.cache_crud.add(session.redis, data.one().model_dump())
 
-    async def leave(self, session: ObjectSession, user_id: int, chat_id: int) -> None:
+    async def kick(self, session: ObjectSession, user_id: int, chat_id: int) -> None:
         stmt = delete(ChatRelationships).where(
-            ChatRelationships.user_id == user_id,
-            ChatRelationships.chat_id == chat_id,
+            ChatRelationships.user_id == user_id, ChatRelationships.chat_id == chat_id
         )
         await session.db.execute(stmt)
         await session.db.flush()
-        await self.cache_crud.delete(session.redis, user_id=user_id, cache_id=chat_id)
+        if self.cache_crud:
+            await self.cache_crud.delete(session.redis, user_id=user_id, chat_id=chat_id)
 
 
 chat_relationships_crud = ChatRelationshipsCrud()

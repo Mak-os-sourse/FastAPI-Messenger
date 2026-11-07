@@ -79,7 +79,7 @@ class Dispatcher(WSRouter):
             result_model = WebSocketResponse(
                 action=data["action"],
                 status="error",
-                messege=str(e),
+                message=str(e),
                 error=name_error,
             )
             await manager.send_personal_message(data=result_model.model_dump_json(), websocket=ws)

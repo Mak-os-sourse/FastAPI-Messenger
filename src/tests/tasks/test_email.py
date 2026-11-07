@@ -9,11 +9,11 @@ async def test_send_email():
     text = fake.text()
     await send_email(text=text, subject=subject, to=to)
 
-    messege = smtp_mock.send_message.call_args[0][0]
-    assert messege.get_payload(decode=True).decode() == text
-    assert messege["To"] == to
-    assert messege["Subject"] == subject
-    smtp_mock.send_message.assert_any_await(messege)
+    message = smtp_mock.send_message.call_args[0][0]
+    assert message.get_payload(decode=True).decode() == text
+    assert message["To"] == to
+    assert message["Subject"] == subject
+    smtp_mock.send_message.assert_any_await(message)
 
 
 async def test_send_verify_code():
@@ -21,7 +21,7 @@ async def test_send_verify_code():
     code = "5290"
     await send_verify_code(code=code, to=to)
 
-    messege = smtp_mock.send_message.call_args[0][0]
-    assert code in messege.get_payload(decode=True).decode()
-    assert messege["To"] == to
-    smtp_mock.send_message.assert_any_await(messege)
+    message = smtp_mock.send_message.call_args[0][0]
+    assert code in message.get_payload(decode=True).decode()
+    assert message["To"] == to
+    smtp_mock.send_message.assert_any_await(message)

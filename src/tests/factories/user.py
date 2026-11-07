@@ -1,10 +1,10 @@
 from factory.faker import Faker
 
-from app.models.user import User
+from app.models import User
 from tests.factories.base import BaseFactory
 
 
-class UserFactory(BaseFactory):
+class UserFactory(BaseFactory[User]):
     class Meta:
         model = User
 

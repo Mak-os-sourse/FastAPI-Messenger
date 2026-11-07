@@ -3,18 +3,18 @@ import json
 from redis.asyncio import Redis
 from redis.asyncio.client import PubSub
 
-from app.services.notification_messeges import NotificationMesseges
+from app.services.notification_messages import NotificationMessages
 
 
 async def test_subscribe(redis: Redis):
-    notification = NotificationMesseges()
+    notification = NotificationMessages()
     await notification.subscribe(redis, user_id=1, channel_ids=[2])
 
     assert isinstance(notification._connections[2], PubSub)
 
 
 async def test_unsubscribe(redis: Redis):
-    notification = NotificationMesseges()
+    notification = NotificationMessages()
     await notification.subscribe(redis, user_id=1, channel_ids=[2])
 
     await notification.unsubscribe(user_id=1, channel_ids=[2])
@@ -23,7 +23,7 @@ async def test_unsubscribe(redis: Redis):
 
 
 async def test_unsubscribe_all(redis: Redis):
-    notification = NotificationMesseges()
+    notification = NotificationMessages()
     await notification.subscribe(redis, user_id=1, channel_ids=[2])
 
     await notification.unsubscribe_all(channel_ids=[2])
@@ -32,24 +32,24 @@ async def test_unsubscribe_all(redis: Redis):
 
 
 async def test_publish(redis: Redis):
-    notification = NotificationMesseges()
+    notification = NotificationMessages()
     pubsub = redis.pubsub()
     await pubsub.subscribe(f"notification:{1}:chat_id")
 
-    await notification.send_messege(redis, channel_id=1, data={"success": True})
+    await notification.send_message(redis, channel_id=1, data={"success": True})
 
     assert await pubsub.get_message() is not None
 
 
-async def test_get_messege(redis: Redis):
-    notification = NotificationMesseges()
+async def test_get_message(redis: Redis):
+    notification = NotificationMessages()
     pubsub = redis.pubsub()
     await pubsub.subscribe(f"notification:{1}:chat_id")
     await redis.publish(f"notification:{1}:chat_id", json.dumps({"success": True}))
 
     flag = False
     for _ in range(5):
-        data = await notification.get_messege(pubsub)
+        data = await notification.get_message(pubsub)
         flag = data == {"success": True}
         if flag:
             break
@@ -58,7 +58,7 @@ async def test_get_messege(redis: Redis):
 
 async def test_listen(redis: Redis):
     count = 0
-    notification = NotificationMesseges()
+    notification = NotificationMessages()
 
     await notification.subscribe(redis, user_id=1, channel_ids=[2])
     await redis.publish(f"notification:{2}:chat_id", json.dumps({"success": True}))

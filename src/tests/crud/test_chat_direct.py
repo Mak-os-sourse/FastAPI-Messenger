@@ -1,30 +1,35 @@
 from app.crud import ObjectSession, chat_direct_crud
-from app.models.chat_direct import ChatDirect
-from tests.factories.chat_direct import ChatDirectFactory
-from tests.factories.user import UserFactory
+from app.models import Chat, ChatDirect
+from tests.factories import ChatDirectFactory, UserFactory
 
 
-async def test_add_if_not_exists_chat(object_session: ObjectSession):
-    user_one = await UserFactory.create()
-    user_two = await UserFactory.create()
-    chat = await chat_direct_crud.add_if_not_exists(
-        object_session, user_id_one=user_one.id, user_id_two=user_two.id
+async def test_add_chat_direct(object_session: ObjectSession):
+    first = await UserFactory.create()
+    second = await UserFactory.create()
+
+    result = await chat_direct_crud.add(
+        object_session,
+        user_id_one=second.id,
+        user_id_two=first.id,
     )
 
-    data = await object_session.db.get(ChatDirect, chat.id)
+    chat = await object_session.db.get(Chat, result.id)
+    direct = await object_session.db.get(ChatDirect, result.id)
 
-    assert chat.id == data.id
-    assert await object_session.redis.keys()
+    assert result
+    assert chat.type == "direct"
+    assert direct.user_id_one in (first.id, second.id)
+    assert direct.user_id_two in (first.id, second.id)
 
 
-async def test_delete_by_user_id(object_session: ObjectSession):
-    chat = await ChatDirectFactory.create()
+async def test_delete_chat_direct(object_session: ObjectSession):
+    chat_group = await ChatDirectFactory.create()
+    chat_id = chat_group.id
 
-    await chat_direct_crud.cache_crud.add(object_session.redis, chat.model_dump())
+    await chat_direct_crud.delete(object_session, id=chat_id)
 
-    await chat_direct_crud.delete_by_user_id(object_session, id=chat.id, user_id=chat.user_id_one)
+    chat = await object_session.db.get(Chat, chat_id)
+    chat_group = await object_session.db.get(Chat, chat_group.id)
 
-    data = await object_session.db.get(ChatDirect, chat.id)
-
-    assert not data
-    assert not await object_session.redis.keys()
+    assert not chat_group
+    assert not chat

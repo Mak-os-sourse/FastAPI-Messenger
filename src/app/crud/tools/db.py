@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import BinaryExpression, ColumnElement, delete, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as pinsert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.base import Base
@@ -17,6 +18,22 @@ class BaseCRUD[T: Base]:
         result = await session.scalars(stmt)
         await session.flush()
         return result.one()
+
+    async def add_on_conflict_do_nothing(
+        self,
+        session: AsyncSession,
+        constraint: str,
+        **values: Any,
+    ) -> T | None:
+        stmt = (
+            pinsert(self.model)
+            .values(**values)
+            .on_conflict_do_nothing(constraint=constraint)
+            .returning(self.model)
+        )
+        data = await session.scalars(stmt)
+        await session.flush()
+        return data.one_or_none()
 
     async def get_all(
         self,
@@ -50,9 +67,9 @@ class BaseCRUD[T: Base]:
 
     async def update(self, session: AsyncSession, id: int, **values: Any) -> T:
         stmt = update(self.model).where(self.model.id == id).values(**values).returning(self.model)
-        resutl = await session.scalars(stmt)
+        result = await session.scalars(stmt)
         await session.flush()
-        return resutl.one()
+        return result.one()
 
     async def delete(
         self,

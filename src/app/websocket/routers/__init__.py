@@ -1,6 +1,6 @@
-from app.websocket.routers.messeger import router as messege_router
+from app.websocket.routers.messenger import router as message_router
 from app.websocket.tools import WSRouter
 
 router = WSRouter()
 
-router.include_routers(messege_router)
+router.include_routers(message_router)

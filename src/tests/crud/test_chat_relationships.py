@@ -1,25 +1,44 @@
 from app.crud import ObjectSession, chat_relationships_crud
-from app.models.chat_relationships import ChatRelationships
-from tests.factories.chat_relationships import ChatRelationshipsFactory
+from app.models import ChatRelationships
+from tests.factories import ChatFactory, ChatRelationshipsFactory, RoleFactory
 
 
-async def test_extended_rights_chat(object_session: ObjectSession):
-    chat = await ChatRelationshipsFactory.create()
+async def test_ban_chat_relationship(object_session: ObjectSession):
+    relation = await ChatRelationshipsFactory.create()
 
-    await chat_relationships_crud.extended_rights(
+    await chat_relationships_crud.ban(
         object_session,
-        user_id=chat.user_id,
-        chat_id=chat.chat_id,
+        user_id=relation.user_id,
+        chat_id=relation.chat_id,
     )
 
-    assert chat.is_admin
+    await object_session.db.refresh(relation)
+
+    assert relation.is_banned is True
 
 
-async def test_leave_chat(object_session: ObjectSession):
-    chat = await ChatRelationshipsFactory.create()
+async def test_kick_chat_relationship(object_session: ObjectSession):
+    relation = await ChatRelationshipsFactory.create()
 
-    await chat_relationships_crud.leave(object_session, user_id=chat.user_id, chat_id=chat.chat_id)
+    await chat_relationships_crud.kick(
+        object_session,
+        user_id=relation.user_id,
+        chat_id=relation.chat_id,
+    )
 
-    data = await object_session.db.get(ChatRelationships, chat.id)
+    object_session.db.expunge_all()
 
-    assert data is None
+    assert await object_session.db.get(ChatRelationships, relation.id) is None
+
+
+async def test_role_is_used(object_session: ObjectSession):
+    chat = await ChatFactory.create(type="group")
+    role = await RoleFactory.create(chat_id=chat.id)
+    await ChatRelationshipsFactory.create(
+        chat_id=role.chat_id,
+        role_id=role.id,
+    )
+    other_role = await RoleFactory.create(chat_id=chat.id)
+
+    assert await chat_relationships_crud.role_is_used(object_session, role.id) is True
+    assert await chat_relationships_crud.role_is_used(object_session, other_role.id) is False

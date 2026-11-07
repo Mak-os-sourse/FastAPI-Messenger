@@ -8,6 +8,7 @@ from app.core.cache import cache
 from app.core.settings import settings
 from app.crud import ObjectSession, user_crud
 from app.deps.auth import auth_user, security
+from app.deps.session import get_object_session
 from app.deps.user import get_user
 from app.exc.auth import (
     ErrorGenCode,
@@ -17,7 +18,7 @@ from app.exc.auth import (
     Unauthorized,
 )
 from app.exc.user import UserAlreadyExists
-from app.models.user import User
+from app.models import User
 from app.schemas.auth import (
     CreateUser,
     JwtToken,
@@ -39,7 +40,7 @@ async def update_token(
     response: Response,
     refresh: str = Cookie(alias="token"),
     redis: Redis = Depends(cache.get_redis),
-    session: ObjectSession = Depends(),
+    session: ObjectSession = Depends(get_object_session),
     access: HTTPAuthorizationCredentials = Depends(security),
 ) -> JwtToken:
     try:
@@ -80,7 +81,7 @@ async def update_token(
 async def regist_user(
     response: Response,
     user_data: CreateUser = Body(),
-    session: ObjectSession = Depends(),
+    session: ObjectSession = Depends(get_object_session),
 ) -> JwtToken:
     user = await user_crud.get_one(session, username=user_data.username)
     if user is not None:
@@ -107,7 +108,7 @@ async def regist_user(
 async def login_user(
     response: Response,
     user_data: LoginUser = Body(),
-    session: ObjectSession = Depends(),
+    session: ObjectSession = Depends(get_object_session),
 ) -> LoginUserResponse:
     user = await user_crud.get_one(session, username=user_data.username)
     if user is None:
@@ -162,15 +163,15 @@ async def code_verify(
     if code and code == verify_code.code:
         refresh, access = token.create_tokens(id=user.id, username=user.username, email=user.email)
         response.set_cookie("token", refresh, httponly=True)
-
+        await redis.delete(key)
         return JwtToken(access_token=access)
     raise InvalidVerifyCode()
 
 
-@router.post("/opt/gen-qrcode")
+@router.post("/otp/gen-qrcode")
 async def gen_qrcode(
     user: User = Depends(auth_user),
-    session: ObjectSession = Depends(),
+    session: ObjectSession = Depends(get_object_session),
 ) -> Response:
     if user.type_auth == "totp":
         if not user.secret_key:
@@ -180,10 +181,10 @@ async def gen_qrcode(
     raise NotEnable2FA()
 
 
-@router.post("/opt/gen")
+@router.post("/otp/gen")
 async def otp_gen(
     user: User = Depends(auth_user),
-    session: ObjectSession = Depends(),
+    session: ObjectSession = Depends(get_object_session),
 ) -> OtpCode:
     if user.type_auth == "totp":
         if not user.secret_key:
@@ -198,6 +199,9 @@ async def otp_verify(
     verify_code: VerifyCode = Body(),
     user: User = Depends(get_user),
 ) -> JwtToken:
+    if user.type_auth != "totp":
+        raise NotEnable2FA()
+
     if totp.verify(verify_code.code, user.secret_key):
         refresh, access = token.create_tokens(id=user.id, username=user.username, email=user.email)
         response.set_cookie("token", refresh, httponly=True)

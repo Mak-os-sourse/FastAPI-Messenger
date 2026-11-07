@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.cache import cache
 from app.core.db import db
 from app.crud import chat_relationships_crud
-from app.services.notification_messeges import notification_messeges
+from app.services.notification_messages import notification_messages
 from app.websocket.routers import router as dp_router
 from app.websocket.tools import Dispatcher, WebSocketNotificationResponse, manager
 
@@ -35,11 +35,11 @@ async def ws_endpoint(
     async def wait_notification(ws: WebSocket, user_id: int) -> None:
         data = await chat_relationships_crud.get_all(session, user_id=user_id)  # type: ignore[arg-type]
         channel_ids = [item.chat_id for item in data]
-        await notification_messeges.subscribe(redis, user_id=user_id, channel_ids=channel_ids)
+        await notification_messages.subscribe(redis, user_id=user_id, channel_ids=channel_ids)
 
-        async for messege in notification_messeges.listen(user_id):
-            if messege is not None:
-                await ws.send_text(WebSocketNotificationResponse(**messege).model_dump_json())
+        async for message in notification_messages.listen(user_id):
+            if message is not None:
+                await ws.send_text(WebSocketNotificationResponse(**message).model_dump_json())
 
     await manager.connect(ws)
     try:

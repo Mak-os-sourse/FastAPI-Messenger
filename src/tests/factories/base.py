@@ -1,6 +1,8 @@
 from factory.alchemy import SQLAlchemyModelFactory
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.base import Base
+
 
 class SessionManager:
     session: AsyncSession
@@ -9,13 +11,13 @@ class SessionManager:
 _session_manager = SessionManager()
 
 
-class BaseFactory(SQLAlchemyModelFactory):
+class BaseFactory[T: Base](SQLAlchemyModelFactory):
     class Meta:
         def sqlalchemy_session_factory():
             return _session_manager.session
 
     @classmethod
-    async def create(cls, **kwargs):
+    async def create(cls, **kwargs) -> T:
         instance = super().create(**kwargs)
         session: AsyncSession = cls._meta.sqlalchemy_session
         if session is None:

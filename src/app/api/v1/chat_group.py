@@ -3,15 +3,14 @@ from pathlib import Path
 from fastapi import APIRouter, Body, Depends, UploadFile
 
 from app.core.settings import settings
-from app.crud import ObjectSession, chat_group_crud, chat_relationships_crud, invitation_crud
+from app.crud import ObjectSession, chat_group_crud, chat_relationships_crud
 from app.deps.auth import auth_user
-from app.deps.chat import get_chat_admin
+from app.deps.chat import get_chat_owner, get_chat_user
 from app.deps.file import get_image
-from app.exc.chat import ChatNotFound, InvitationNotFound
-from app.models.chat_relationships import ChatRelationships
-from app.models.user import User
+from app.deps.role import get_request_role
+from app.deps.session import get_object_session
+from app.models import ChatRelationships, User
 from app.schemas.chat_group import (
-    AcceptJoin,
     ChatGroupResponse,
     CreateGroupChat,
     UpdateChat,
@@ -23,42 +22,46 @@ router = APIRouter(prefix="/chat/group", tags=["Chat-group"])
 
 
 @router.post("/create", response_model=ChatGroupResponse)
-async def creat_chat(
+async def create_chat(
     user: User = Depends(auth_user),
     create_chat: CreateGroupChat = Body(),
-    session: ObjectSession = Depends(),
+    session: ObjectSession = Depends(get_object_session),
 ) -> ChatGroupResponse:
     chat = await chat_group_crud.add(session, **create_chat.model_dump())
-    await chat_relationships_crud.add(session, chat_id=chat.id, user_id=user.id, is_admin=True)
+    await chat_relationships_crud.add(session, chat_id=chat.id, user_id=user.id, is_owner=True)
     return ChatGroupResponse(**chat.model_dump())
 
 
-@router.put("/update", response_model=ChatGroupResponse)
+@router.patch("/{chat_id}/update", response_model=ChatGroupResponse)
 async def update_chat(
-    relation: ChatRelationships = Depends(get_chat_admin),
+    relation: ChatRelationships = Depends(get_chat_user),
     update_chat: UpdateChat = Body(),
-    session: ObjectSession = Depends(),
+    session: ObjectSession = Depends(get_object_session),
 ) -> ChatGroupResponse:
+    await get_request_role(session, relation, can_change_group=True)
+
     data = update_chat.model_dump(exclude_none=True)
     result = await chat_group_crud.update(session, id=relation.chat_id, **data)
     return ChatGroupResponse(**result.model_dump())
 
 
-@router.delete("/delete", response_model=Success)
+@router.delete("/{chat_id}/delete", response_model=Success)
 async def delete_chat(
-    relation: ChatRelationships = Depends(get_chat_admin),
-    session: ObjectSession = Depends(),
+    relation: ChatRelationships = Depends(get_chat_owner),
+    session: ObjectSession = Depends(get_object_session),
 ) -> Success:
     await chat_group_crud.delete(session, id=relation.chat_id)
     return Success(success=True)
 
 
-@router.put("/avatar/update", response_model=Success)
+@router.put("/{chat_id}/avatar/update", response_model=Success)
 async def update_avatar(
-    relation: ChatRelationships = Depends(get_chat_admin),
+    relation: ChatRelationships = Depends(get_chat_user),
     image: UploadFile = Depends(get_image),
-    session: ObjectSession = Depends(),
+    session: ObjectSession = Depends(get_object_session),
 ) -> Success:
+    await get_request_role(session, relation, can_change_group=True)
+
     suffix = Path(image.filename or "base.png").suffix
     await avatar_manager.save(
         id=relation.chat_id,
@@ -71,69 +74,4 @@ async def update_avatar(
         relation.chat_id,
         image=avatar_manager.get_url_file(id=relation.chat_id, bucket=settings.s3.chat_bucket),
     )
-    return Success(success=True)
-
-
-@router.post("/join", response_model=Success)
-async def join_user(
-    user: User = Depends(auth_user),
-    chat_id: int = Body(embed=True),
-    session: ObjectSession = Depends(),
-) -> Success:
-    chat_relationships = await chat_relationships_crud.get_one(
-        session,
-        chat_id=chat_id,
-        user_id=user.id,
-    )
-    chat = await chat_group_crud.get_one(session, id=chat_id)
-
-    if chat_relationships is not None or chat is None:
-        raise ChatNotFound()
-    if chat.type == "private":
-        await invitation_crud.add(session, chat_id=chat_id, user_id=user.id)
-    else:
-        await chat_relationships_crud.add(session, chat_id=chat_id, user_id=user.id, is_admin=False)
-
-    return Success(success=True)
-
-
-@router.post("/accept-join", response_model=Success)
-async def accept_join(
-    relation: ChatRelationships = Depends(get_chat_admin),
-    accept_join: AcceptJoin = Body(),
-    session: ObjectSession = Depends(),
-) -> Success:
-    invitation = await invitation_crud.get_one(session, id=accept_join.invitation_id)
-
-    if invitation is None:
-        raise InvitationNotFound()
-
-    await chat_relationships_crud.add(
-        session,
-        chat_id=relation.chat_id,
-        user_id=invitation.user_id,
-        is_admin=accept_join.is_admin,
-    )
-    return Success(success=True)
-
-
-@router.post("/extended-rights", response_model=Success)
-async def extended_rights(
-    relation: ChatRelationships = Depends(get_chat_admin),
-    user_id: int = Body(embed=True),
-    session: ObjectSession = Depends(),
-) -> Success:
-    await chat_relationships_crud.extended_rights(
-        session, user_id=user_id, chat_id=relation.chat_id
-    )
-    return Success(success=True)
-
-
-@router.post("/leave", response_model=Success)
-async def leave(
-    user: User = Depends(auth_user),
-    chat_id: int = Body(embed=True),
-    session: ObjectSession = Depends(),
-) -> Success:
-    await chat_relationships_crud.leave(session, chat_id=chat_id, user_id=user.id)
     return Success(success=True)

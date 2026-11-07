@@ -13,12 +13,12 @@ class EmailLib:
         )
 
     async def send(self, text: str, From: str, To: str, Subject: str) -> None:
-        messege = MIMEText(text)
-        messege["To"] = To
-        messege["From"] = From
-        messege["Subject"] = Subject
+        message = MIMEText(text)
+        message["To"] = To
+        message["From"] = From
+        message["Subject"] = Subject
 
-        await self.smtp.send_message(messege)
+        await self.smtp.send_message(message)
 
 
 if settings.test:

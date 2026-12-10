@@ -6,20 +6,30 @@ from app.core.settings import settings
 from app.crud import ObjectSession, user_crud
 from app.deps.auth import auth_user
 from app.deps.file import get_image
+from app.deps.info_view import InfoView
 from app.deps.session import get_object_session
 from app.models import User
 from app.schemas.success import Success
 from app.schemas.user import (
     SetUserData,
     UpdateUserData,
+    UserQuery,
     UserResponse,
+    UserSearchQuery,
 )
 from app.services.avatar_manager import avatar_manager
-from app.services.generic import view_relation
 
 router = APIRouter(prefix="/user", tags=["User"])
 
-view_relation.add(object_crud=user_crud, model=UserResponse, alias="user")
+
+info_view = InfoView(
+    prefix="",
+    object_crud=user_crud,
+    get_query_model=UserQuery,
+    search_query_model=UserSearchQuery,
+    response_model=UserResponse,
+)
+router.include_router(info_view.create())
 
 
 @router.get("/me", response_model=UserResponse)

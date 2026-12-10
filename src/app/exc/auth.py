@@ -2,13 +2,6 @@ from collections.abc import Mapping
 
 from fastapi import HTTPException, status
 
-from app.websocket.tools import WebSocketError
-
-
-class WSInvalidToken(WebSocketError):
-    def __init__(self) -> None:
-        super().__init__("InvalidToken", "Invalid token")
-
 
 class InvalidToken(HTTPException):
     def __init__(self, headers: Mapping[str, str] | None = None) -> None:

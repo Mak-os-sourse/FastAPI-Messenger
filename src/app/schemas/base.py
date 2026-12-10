@@ -27,6 +27,23 @@ class UpdateData(BaseModel):
 
 
 class SearchQuery(BaseModel):
-    model_config = ConfigDict(extra="allow")
+    order_by: list[str] = Field(default_factory=list)
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=10, ge=1, le=100)
 
-    fields: dict[str, str] | None = Field(default=None, exclude=True)
+    @property
+    def orders(self) -> dict[str, bool]:
+        orders = {}
+        for item in self.order_by:
+            if item.startswith("-"):
+                orders[item[1:]] = False
+            else:
+                orders[item] = True
+        return orders
+
+
+class SearchResponse[T: BaseModel](BaseModel):
+    count: int
+    offset: int
+    limit: int
+    results: list[T]

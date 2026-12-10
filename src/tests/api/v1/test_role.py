@@ -14,6 +14,7 @@ async def create_member(
     chat: Chat,
     is_owner: bool = False,
     can_manage_role: bool = False,
+    is_banned: bool = False,
 ) -> tuple[User, Role]:
     role = await RoleFactory.create(chat_id=chat.id, can_manage_role=can_manage_role)
     user = await UserFactory.create()
@@ -22,6 +23,7 @@ async def create_member(
         user=user,
         role_id=role.id,
         is_owner=is_owner,
+        is_banned=is_banned,
     )
     return user, role
 
@@ -299,3 +301,45 @@ async def test_delete_role_not_found(client: AsyncClient, auth_user) -> None:
     )
 
     assert res.status_code == 404
+
+
+async def test_banned_manager_cannot_add_role_but_can_read(
+    client: AsyncClient,
+    auth_user,
+) -> None:
+    chat = await ChatFactory.create(type="group")
+    banned, _ = await create_member(
+        chat,
+        can_manage_role=True,
+        is_banned=True,
+    )
+    auth_user(banned)
+
+    add = await client.post(
+        f"/chat/group/{chat.id}/role/add",
+        json={"name": "banned-role"},
+    )
+    read = await client.get(f"/chat/group/{chat.id}/role/search")
+
+    assert add.status_code == 403
+    assert read.status_code == 200
+
+
+async def test_banned_owner_can_add_role(
+    client: AsyncClient,
+    auth_user,
+) -> None:
+    chat = await ChatFactory.create(type="group")
+    owner, _ = await create_member(
+        chat,
+        is_owner=True,
+        is_banned=True,
+    )
+    auth_user(owner)
+
+    res = await client.post(
+        f"/chat/group/{chat.id}/role/add",
+        json={"name": "owner-role"},
+    )
+
+    assert res.status_code == 200

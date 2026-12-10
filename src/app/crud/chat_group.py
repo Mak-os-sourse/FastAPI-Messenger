@@ -15,7 +15,6 @@ class ChatGroupCrud(ObjectCrud[ChatGroup]):
         type: Literal["public", "private"],
         name: str | None = None,
         description: str | None = None,
-        admin_only: bool = False,
         image: str | None = None,
     ) -> ChatGroup:
         chat = await chat_crud.add(session, type="group")
@@ -25,11 +24,10 @@ class ChatGroupCrud(ObjectCrud[ChatGroup]):
             type=type,
             name=name,
             description=description,
-            admin_only=admin_only,
             image=image,
         )
 
-    async def delete(self, session, id: int):
+    async def delete(self, session: ObjectSession, id: int) -> None:
         await chat_crud.delete(session, id=id)
 
 

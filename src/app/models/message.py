@@ -15,3 +15,5 @@ class Message(Base):
     create_at: Mapped[int] = mapped_column(default=lambda: int(time.time()))
 
     user: Mapped["User"] = relationship(lazy="selectin")  # type: ignore[name-defined]
+    reactions: Mapped[list["Reaction"]] = relationship(lazy="selectin")  # type: ignore[name-defined]
+    media_relation: Mapped[list["MediaRelation"]] = relationship(lazy="selectin")  # type: ignore[name-defined]

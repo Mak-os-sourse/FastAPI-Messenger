@@ -1,10 +1,6 @@
 from pydantic import BaseModel, EmailStr, Field
 
 
-class WSToken(BaseModel):
-    token: str
-
-
 class JwtToken(BaseModel):
     access_token: str
     token_type: str = "bearer"

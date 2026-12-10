@@ -22,11 +22,14 @@ class Notification(ABC):
     ) -> AsyncIterable[dict[Any, Any] | None]:
         pubsub = redis.pubsub()
         await pubsub.subscribe(*args)
-
-        while True:
-            data = await self._get_message(pubsub)
-            yield data
-            await asyncio.sleep(sleep)
+        try:
+            while True:
+                data = await self._get_message(pubsub)
+                yield data
+                await asyncio.sleep(sleep)
+        finally:
+            await pubsub.unsubscribe(*args)
+            await pubsub.aclose()
 
     async def _get_message(self, pubsub: PubSub) -> dict[Any, Any] | None:
         message = await pubsub.get_message(ignore_subscribe_messages=True)

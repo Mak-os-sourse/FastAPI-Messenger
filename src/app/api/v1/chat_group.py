@@ -7,18 +7,31 @@ from app.crud import ObjectSession, chat_group_crud, chat_relationships_crud
 from app.deps.auth import auth_user
 from app.deps.chat import get_chat_owner, get_chat_user
 from app.deps.file import get_image
+from app.deps.info_view import InfoView
 from app.deps.role import get_request_role
 from app.deps.session import get_object_session
 from app.models import ChatRelationships, User
 from app.schemas.chat_group import (
+    ChatGroupQuery,
     ChatGroupResponse,
+    ChatGroupSearchQuery,
     CreateGroupChat,
     UpdateChat,
 )
 from app.schemas.success import Success
 from app.services.avatar_manager import avatar_manager
+from app.services.notification_messages import notification_chat_registry
 
 router = APIRouter(prefix="/chat/group", tags=["Chat-group"])
+
+info_view = InfoView(
+    prefix="",
+    object_crud=chat_group_crud,
+    get_query_model=ChatGroupQuery,
+    search_query_model=ChatGroupSearchQuery,
+    response_model=ChatGroupResponse,
+)
+router.include_router(info_view.create())
 
 
 @router.post("/create", response_model=ChatGroupResponse)
@@ -29,6 +42,7 @@ async def create_chat(
 ) -> ChatGroupResponse:
     chat = await chat_group_crud.add(session, **create_chat.model_dump())
     await chat_relationships_crud.add(session, chat_id=chat.id, user_id=user.id, is_owner=True)
+    notification_chat_registry.add(user.id, chat.id)
     return ChatGroupResponse(**chat.model_dump())
 
 

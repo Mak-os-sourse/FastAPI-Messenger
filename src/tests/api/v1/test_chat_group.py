@@ -8,6 +8,7 @@ from app.aws import S3Storage
 from app.core.settings import settings
 from app.crud import ObjectSession, chat_relationships_crud
 from app.models import ChatGroup
+from app.services.notification_messages import notification_chat_registry
 from tests.factories import (
     ChatGroupFactory,
     ChatRelationshipsFactory,
@@ -22,7 +23,7 @@ async def test_create_chat_group(object_session: ObjectSession, client: AsyncCli
 
     res = await client.post(
         "/chat/group/create",
-        json={"name": fake.name(), "type": "public", "admin_only": False},
+        json={"name": fake.name(), "type": "public"},
     )
 
     result = res.json()
@@ -33,7 +34,9 @@ async def test_create_chat_group(object_session: ObjectSession, client: AsyncCli
 
     assert res.status_code == 200
     assert result["type"] == "public"
+    assert result["image"] is None
     assert data is not None
+    assert result["id"] in notification_chat_registry.get_chat_ids(user.id)
 
 
 async def test_update_chat_group(client: AsyncClient, auth_user):
@@ -149,4 +152,40 @@ async def test_created_group_owner_can_update(client: AsyncClient, auth_user):
     )
 
     assert created.status_code == 200
+    assert res.status_code == 200
+
+
+async def test_banned_user_cannot_update_chat_group(
+    client: AsyncClient,
+    auth_user,
+) -> None:
+    chat = await ChatGroupFactory.create()
+    relation = await ChatRelationshipsFactory.create(
+        chat_id=chat.id,
+        is_banned=True,
+    )
+    auth_user(relation.user)
+
+    res = await client.patch(
+        f"/chat/group/{chat.id}/update",
+        json={"name": "banned update"},
+    )
+
+    assert res.status_code == 403
+
+
+async def test_banned_owner_can_delete_chat_group(
+    client: AsyncClient,
+    auth_user,
+) -> None:
+    chat = await ChatGroupFactory.create()
+    owner = await ChatRelationshipsFactory.create(
+        chat_id=chat.id,
+        is_owner=True,
+        is_banned=True,
+    )
+    auth_user(owner.user)
+
+    res = await client.delete(f"/chat/group/{chat.id}/delete")
+
     assert res.status_code == 200

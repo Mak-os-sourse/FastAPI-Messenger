@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Body, Depends
 
 from app.crud import ObjectSession, chat_relationships_crud, role_crud
+from app.deps.chat import get_chat_user
+from app.deps.info_view import ChatInfoView
 from app.deps.role import get_chat_role_manager, get_managed_role
 from app.deps.session import get_object_session
 from app.exc.role import (
@@ -9,10 +11,26 @@ from app.exc.role import (
     RoleInUse,
 )
 from app.models import ChatRelationships, Role
-from app.schemas.role import CreateRole, RoleResponse, UpdateRole
+from app.schemas.role import (
+    CreateRole,
+    RoleQuery,
+    RoleResponse,
+    RoleSearchQuery,
+    UpdateRole,
+)
 from app.schemas.success import Success
 
 router = APIRouter(prefix="/chat/group/{chat_id}/role", tags=["Role"])
+
+info_view = ChatInfoView(
+    prefix="",
+    object_crud=role_crud,
+    get_query_model=RoleQuery,
+    search_query_model=RoleSearchQuery,
+    response_model=RoleResponse,
+    dependencies=[Depends(get_chat_user)],
+)
+router.include_router(info_view.create())
 
 
 @router.post("/add", response_model=RoleResponse)

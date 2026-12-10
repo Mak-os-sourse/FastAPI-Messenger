@@ -44,30 +44,36 @@ class ObjectCrud[T: Base]:
             await self.cache_crud.add(session.redis, result.model_dump())
         return result
 
-    async def get_one(self, session: ObjectSession, **kargs: Any) -> T | None:
-        data = await self.get_all(session, **kargs)
+    async def get_one(self, session: ObjectSession, **fields: Any) -> T | None:
+        data = await self.get_all(session, fields)
         if data:
             return data[0]
         return None
 
-    async def get_all(self, session: ObjectSession, **kargs: Any) -> Sequence[T]:
+    async def get_all(
+        self,
+        session: ObjectSession,
+        fields: dict[str, Any],
+        offset: int = 0,
+        limit: int | None = 10,
+    ) -> Sequence[T]:
         data = None
         if self.cache_crud:
-            data = await self.cache_crud.get_all(session.redis, **kargs)
+            data = await self.cache_crud.get_all(
+                session.redis, offset=offset, limit=limit, **fields
+            )
+
         if not data:
-            result = await self.db_crud.get_all(session.db, **kargs)
+            result = await self.db_crud.get_all(session.db, fields, offset=offset, limit=limit)
             for model in result:
                 if self.cache_crud:
                     await self.cache_crud.add(session.redis, model.model_dump())
-        else:
-            result = []
-            for item in data:
-                result.append(self.model(**item))
+            return result
 
+        result = []
+        for item in data:
+            result.append(self.model(**item))
         return result
-
-    async def search(self, session: ObjectSession, **fields: Any) -> Sequence[T]:
-        return await self.db_crud.search(session.db, **fields)
 
     async def delete(self, session: ObjectSession, id: int, **kargs: Any) -> None:
         await self.db_crud.delete(session.db, id=id, **kargs)

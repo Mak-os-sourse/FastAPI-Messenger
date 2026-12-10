@@ -12,7 +12,6 @@ class ChatGroupFactory(BaseFactory[ChatGroup]):
     type: str = "public"
     name: str = Faker("name")
     description = Faker("text", max_nb_chars=50)
-    admin_only: bool = False
     id: int
 
     @classmethod

@@ -85,6 +85,8 @@ After making changes, ask yourself:
 - Have dependencies, the user's work, or files outside the task scope been affected?
 - Have the expected behavior and edge cases been verified?
 
+During review, launch a read-only subagent (for example, the `explore` agent) to independently inspect the diff and relevant code. The subagent must not modify files or run state-changing commands; it may only read files, run read-only commands, and report findings.
+
 A solution without concrete justification grounded in requirements and facts is not valid. Do not leave such code as a completed result: clarify the requirements with the user and agree on the next steps.
 
 ### 3. Check the Changes and Run Tests

@@ -3,12 +3,12 @@ from typing import Any
 from app.crud.tools.cache import CacheCrud
 from app.crud.tools.object import ObjectCrud, ObjectSession
 from app.models import User
-from app.schemas.user import User as UserDTO
+from app.schemas.user import UserResponse as UserDTO
 
 
 class UserCrud(ObjectCrud[User]):
     def __init__(self) -> None:
-        super().__init__(User, cache_crud=CacheCrud("user", UserDTO.model_fields.keys()))
+        super().__init__(User, cache_crud=CacheCrud("user", list(UserDTO.model_fields)))
 
     async def add(
         self,

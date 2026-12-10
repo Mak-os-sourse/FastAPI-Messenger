@@ -13,5 +13,4 @@ class ChatGroup(Base):
     type: Mapped[Literal["public", "private"]]
     name: Mapped[str] = mapped_column(String(length=30))
     description: Mapped[str] = mapped_column(String(length=50), nullable=True)
-    admin_only: Mapped[bool] = mapped_column()
     image: Mapped[str] = mapped_column(nullable=True)

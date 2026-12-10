@@ -1,18 +1,28 @@
-import asyncio
+from functools import partial
 
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    WebSocket,
+    WebSocketDisconnect,
+    WebSocketException,
+    status,
+)
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import cache
 from app.core.db import db
-from app.crud import chat_relationships_crud
-from app.services.notification_messages import notification_messages
-from app.websocket.routers import router as dp_router
-from app.websocket.tools import Dispatcher, WebSocketNotificationResponse, manager
+from app.crud import ObjectSession, chat_direct_crud, chat_relationships_crud
+from app.deps.auth import ws_auth_user
+from app.deps.chat import get_chat
+from app.models import User
+from app.schemas.notification import WebSocketNotificationResponse
+from app.schemas.room import RoomSignal
+from app.services.notification_messages import notification_chat_registry, notification_messages
+from app.websocket.manager import manager, root_manager
 
-dp = Dispatcher()
-dp.include_routers(dp_router)
 router = APIRouter()
 
 
@@ -20,31 +30,76 @@ router = APIRouter()
 async def ws_endpoint(
     ws: WebSocket,
     user_id: int,
+    user: User = Depends(ws_auth_user),
     redis: Redis = Depends(cache.get_redis),
     session: AsyncSession = Depends(db.get_session),
 ) -> None:
-    async def reader(ws: WebSocket) -> None:
-        while True:
-            data = await manager.receive_json(ws)
-            if data is None:
-                manager.disconnect(ws)
-                return
-            await dp.execute_request(ws, data=data)
+    if user_id != user.id:
+        raise WebSocketException(status.WS_1008_POLICY_VIOLATION)
 
-    # slop, don`t work
-    async def wait_notification(ws: WebSocket, user_id: int) -> None:
-        data = await chat_relationships_crud.get_all(session, user_id=user_id)  # type: ignore[arg-type]
-        channel_ids = [item.chat_id for item in data]
-        await notification_messages.subscribe(redis, user_id=user_id, channel_ids=channel_ids)
-
-        async for message in notification_messages.listen(user_id):
-            if message is not None:
-                await ws.send_text(WebSocketNotificationResponse(**message).model_dump_json())
-
-    await manager.connect(ws)
+    await manager.connect(user_id, ws)
     try:
-        async with asyncio.TaskGroup() as group:
-            group.create_task(reader(ws))
-            group.create_task(wait_notification(ws, user_id))
+        object_session = ObjectSession(session, redis)
+
+        relations = await chat_relationships_crud.get_all(
+            object_session,
+            {"user_id": user.id},
+            limit=None,
+        )
+        direct_chats = await chat_direct_crud.get_for_user(object_session, user.id)
+        chat_ids = [relation.chat_id for relation in relations]
+        chat_ids.extend(chat.id for chat in direct_chats)
+
+        async for notification in notification_messages.listen(
+            redis,
+            chat_ids=chat_ids,
+            get_chat_ids=partial(notification_chat_registry.get_chat_ids, user.id),
+        ):
+            if notification is None:
+                continue
+
+            response = WebSocketNotificationResponse(
+                action=notification.action,
+                data=notification.data,
+            )
+            await manager.send_message(user_id, response.model_dump_json())
     except WebSocketDisconnect:
-        manager.disconnect(ws)
+        pass
+    finally:
+        manager.disconnect(user_id, ws)
+
+
+@router.websocket("/room/{chat_id}")
+async def room_endpoint(
+    ws: WebSocket,
+    chat_id: int,
+    user: User = Depends(ws_auth_user),
+    redis: Redis = Depends(cache.get_redis),
+    session: AsyncSession = Depends(db.get_session),
+) -> None:
+    object_session = ObjectSession(session, redis)
+    try:
+        await get_chat(chat_id=chat_id, user=user, session=object_session)
+    except HTTPException as error:
+        raise WebSocketException(status.WS_1008_POLICY_VIOLATION, str(error.detail)) from error
+
+    await root_manager.connect(chat_id, user.id, ws)
+    try:
+        while True:
+            try:
+                signal = RoomSignal.model_validate_json(await ws.receive_text())
+            except ValueError as error:
+                raise WebSocketException(
+                    status.WS_1008_POLICY_VIOLATION,
+                    "Invalid message",
+                ) from error
+            await root_manager.send(chat_id, user.id, signal.model_dump())
+    except WebSocketDisconnect:
+        pass
+    finally:
+        root_manager.disconnect(chat_id, user.id, ws)
+        await root_manager.send(
+            chat_id,
+            user.id,
+            RoomSignal(action="UserLeft", data={"user_id": user.id}).model_dump(),
+        )

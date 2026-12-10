@@ -18,6 +18,11 @@ class UserNoRights(HTTPException):
         super().__init__(status.HTTP_403_FORBIDDEN, "User no rights in chat", headers)
 
 
+class UserBanned(HTTPException):
+    def __init__(self, headers: Mapping[str, str] | None = None) -> None:
+        super().__init__(status.HTTP_403_FORBIDDEN, "User is banned in chat", headers)
+
+
 class UserNotInChat(HTTPException):
     def __init__(self, headers: Mapping[str, str] | None = None) -> None:
         super().__init__(status.HTTP_403_FORBIDDEN, "User not in chat", headers)
@@ -26,6 +31,11 @@ class UserNotInChat(HTTPException):
 class OwnerCannotLeaveGroup(HTTPException):
     def __init__(self, headers: Mapping[str, str] | None = None) -> None:
         super().__init__(status.HTTP_403_FORBIDDEN, "Owner can`t leave the group", headers)
+
+
+class OwnerCannotBeBanned(HTTPException):
+    def __init__(self, headers: Mapping[str, str] | None = None) -> None:
+        super().__init__(status.HTTP_403_FORBIDDEN, "Owner can`t be banned", headers)
 
 
 class InvitationNotFound(HTTPException):

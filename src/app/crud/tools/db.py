@@ -1,7 +1,17 @@
+import re
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import BinaryExpression, ColumnElement, delete, insert, select, update
+from sqlalchemy import (
+    BinaryExpression,
+    ColumnElement,
+    String,
+    UnaryExpression,
+    delete,
+    insert,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert as pinsert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -38,11 +48,15 @@ class BaseCRUD[T: Base]:
     async def get_all(
         self,
         session: AsyncSession,
+        equality_where: dict[str, Any],
+        limit: int | None = 10,
+        offset: int = 0,
         whereclause: Sequence[BinaryExpression[bool] | ColumnElement[bool]] | None = None,
-        **equality_where: Any,
     ) -> Sequence[T]:
-        data = self.get_where(**equality_where)
-        stmt = select(self.model).where(*data, *whereclause or [])
+        data = self.get_where(equality_where)
+        stmt = select(self.model).where(*data, *whereclause or []).offset(offset)
+        if limit is not None:
+            stmt = stmt.limit(limit)
         result = await session.scalars(stmt)
         return result.all()
 
@@ -52,16 +66,35 @@ class BaseCRUD[T: Base]:
         whereclause: Sequence[BinaryExpression[bool] | ColumnElement[bool]] | None = None,
         **equality_where: Any,
     ) -> T | None:
-        result = await self.get_all(session, **equality_where, whereclause=whereclause)
+        result = await self.get_all(session, equality_where, whereclause=whereclause)
         if result:
             return result[0]
         return None
 
-    async def search(self, session: AsyncSession, **fields: Any) -> Sequence[T]:
+    async def search(
+        self,
+        session: AsyncSession,
+        equality_where: dict[str, Any],
+        limit: int = 10,
+        offset: int = 0,
+        order_by: dict[str, bool] | None = None,
+        whereclause: Sequence[BinaryExpression[bool] | ColumnElement[bool]] | None = None,
+    ) -> Sequence[T]:
         data = []
-        for key, value in fields.items():
-            data.append(getattr(self.model, key).regexp_match(value))
-        stmt = select(self.model).where(*data)
+        for key, value in equality_where.items():
+            column = getattr(self.model, key)
+            if isinstance(column.type, String):
+                data.append(column.regexp_match(re.escape(value)))
+            else:
+                data.append(column == value)
+        orders = order_by or {}
+        stmt = (
+            select(self.model)
+            .where(*data, *whereclause or [])
+            .offset(offset)
+            .limit(limit)
+            .order_by(*self.get_orders(orders))
+        )
         result = await session.scalars(stmt)
         return result.all()
 
@@ -78,12 +111,26 @@ class BaseCRUD[T: Base]:
         whereclause: Sequence[BinaryExpression[bool] | ColumnElement[bool]] | None = None,
         **equality_where: Any,
     ) -> None:
-        data = self.get_where(**equality_where)
+        data = self.get_where(equality_where)
         stmt = delete(self.model).where(*data, self.model.id == id, *whereclause or [])
         await session.execute(stmt)
         await session.flush()
 
-    def get_where(self, **data: Any) -> Sequence[BinaryExpression[bool] | ColumnElement[bool]]:
+    def get_orders(self, order_by: dict[str, bool]) -> list[UnaryExpression[bool]]:
+        orders = []
+        for key, value in order_by.items():
+            if key not in self.model_keys:
+                raise ValueError("Key required element in Model")
+            exp = getattr(self.model, key)
+            if value:
+                orders.append(exp.asc())
+            else:
+                orders.append(exp.desc())
+        return orders
+
+    def get_where(
+        self, data: dict[str, Any]
+    ) -> Sequence[BinaryExpression[bool] | ColumnElement[bool]]:
         where = []
         for key, value in data.items():
             if key in self.model_keys:

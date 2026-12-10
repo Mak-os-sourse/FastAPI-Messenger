@@ -2,6 +2,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 import pytest_asyncio
+from anyio import EndOfStream
 from httpx import ASGITransport, AsyncClient
 from httpx_ws import AsyncWebSocketSession, aconnect_ws
 from httpx_ws.transport import ASGIWebSocketTransport
@@ -14,10 +15,8 @@ from app.core.db import db
 from app.core.settings import settings
 from app.crud import ObjectSession
 from app.deps.auth import auth_user as auth_user_deps
-from app.deps.auth import ws_auth_user
 from app.main import app
 from app.models import *
-from app.websocket.ws import dp
 from tests.factories.base import _session_manager
 
 
@@ -59,25 +58,6 @@ async def storage():
 
 
 @pytest_asyncio.fixture()
-async def ws_client(session, redis, storage):
-    dp.dependency_overrides[db.get_session] = lambda: session
-    dp.dependency_overrides[cache.get_redis] = lambda: redis
-    dp.dependency_overrides[get_storage] = lambda: storage
-
-    @asynccontextmanager
-    async def ws(user_id: int) -> AsyncGenerator[AsyncWebSocketSession]:
-        async with AsyncClient(
-            transport=ASGIWebSocketTransport(app=app),
-            base_url="http://test",
-        ) as client:
-            async with aconnect_ws(f"http://localhost:8000/ws/{user_id}", client) as ws:
-                yield ws
-            dp.dependency_overrides.clear()
-
-    return ws
-
-
-@pytest_asyncio.fixture()
 async def client(session, redis, storage):
     app.dependency_overrides[db.get_session] = lambda: session
     app.dependency_overrides[cache.get_redis] = lambda: redis
@@ -87,10 +67,47 @@ async def client(session, redis, storage):
     app.dependency_overrides.clear()
 
 
+def is_ws_end_of_stream(error: BaseException) -> bool:
+    if isinstance(error, EndOfStream):
+        return True
+    if isinstance(error, BaseExceptionGroup):
+        return all(is_ws_end_of_stream(item) for item in error.exceptions)
+    return False
+
+
+@pytest_asyncio.fixture()
+async def ws_client(session, redis, storage):
+    app.dependency_overrides[db.get_session] = lambda: session
+    app.dependency_overrides[cache.get_redis] = lambda: redis
+    app.dependency_overrides[get_storage] = lambda: storage
+
+    @asynccontextmanager
+    async def ws(
+        user_id: int,
+        token_value: str,
+        path: str | None = None,
+    ) -> AsyncGenerator[AsyncWebSocketSession]:
+        url = path or f"/ws/{user_id}"
+        try:
+            async with (
+                AsyncClient(
+                    transport=ASGIWebSocketTransport(app=app),
+                    base_url="http://test",
+                ) as client,
+                aconnect_ws(f"{url}?token={token_value}", client) as ws_session,
+            ):
+                yield ws_session
+        except BaseExceptionGroup as error:
+            if not is_ws_end_of_stream(error):
+                raise
+
+    yield ws
+    app.dependency_overrides.clear()
+
+
 @pytest_asyncio.fixture()
 async def auth_user():
     def func(user: User):
         app.dependency_overrides[auth_user_deps] = lambda: user
-        dp.dependency_overrides[ws_auth_user] = lambda: user
 
     yield func

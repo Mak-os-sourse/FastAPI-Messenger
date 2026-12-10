@@ -9,10 +9,17 @@ class Base(DeclarativeBase):
 
     def model_dump(self) -> Any:
         dict_model = self.__dict__
-        result: dict[Any, Any] = deepcopy(dict_model)
+        result: dict[Any, Any] = {}
         for key, value in dict_model.items():
             if "__" in key or key.find("_") == 0:
-                result.pop(key)
+                continue
             if isinstance(value, Base):
                 result[key] = value.model_dump()
+            elif isinstance(value, list):
+                result[key] = [
+                    item.model_dump() if isinstance(item, Base) else deepcopy(item)
+                    for item in value
+                ]
+            else:
+                result[key] = deepcopy(value)
         return result

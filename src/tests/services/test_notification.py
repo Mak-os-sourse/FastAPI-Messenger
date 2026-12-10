@@ -1,72 +1,90 @@
+import asyncio
 import json
 
 from redis.asyncio import Redis
-from redis.asyncio.client import PubSub
 
-from app.services.notification_messages import NotificationMessages
-
-
-async def test_subscribe(redis: Redis):
-    notification = NotificationMessages()
-    await notification.subscribe(redis, user_id=1, channel_ids=[2])
-
-    assert isinstance(notification._connections[2], PubSub)
+from app.schemas.notification import NotificationMessage, WebSocketNotificationResponse
+from app.services.notification_messages import (
+    NotificationChatRegistry,
+    notification_messages,
+)
 
 
-async def test_unsubscribe(redis: Redis):
-    notification = NotificationMessages()
-    await notification.subscribe(redis, user_id=1, channel_ids=[2])
+def test_chat_registry_adds_and_returns_ids() -> None:
+    registry = NotificationChatRegistry()
+    registry.add(user_id=1, chat_id=2)
+    registry.add(user_id=1, chat_id=3)
+    registry.add(user_id=2, chat_id=4)
 
-    await notification.unsubscribe(user_id=1, channel_ids=[2])
-
-    assert not notification._connections
-
-
-async def test_unsubscribe_all(redis: Redis):
-    notification = NotificationMessages()
-    await notification.subscribe(redis, user_id=1, channel_ids=[2])
-
-    await notification.unsubscribe_all(channel_ids=[2])
-
-    assert not notification._connections
+    assert registry.get_chat_ids(1) == [2, 3]
+    assert registry.get_chat_ids(2) == [4]
+    assert registry.get_chat_ids(3) == []
 
 
-async def test_publish(redis: Redis):
-    notification = NotificationMessages()
+async def test_send_message_publishes_action_and_data(redis: Redis) -> None:
     pubsub = redis.pubsub()
-    await pubsub.subscribe(f"notification:{1}:chat_id")
+    channel = notification_messages._channel(1)
+    await pubsub.subscribe(channel)
 
-    await notification.send_message(redis, channel_id=1, data={"success": True})
+    await notification_messages.send_message(
+        redis,
+        chat_id=1,
+        action="NewMessage",
+        data={"content": "hello"},
+    )
+    await pubsub.get_message(ignore_subscribe_messages=True, timeout=1)
+    message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1)
+    await pubsub.aclose()
 
-    assert await pubsub.get_message() is not None
-
-
-async def test_get_message(redis: Redis):
-    notification = NotificationMessages()
-    pubsub = redis.pubsub()
-    await pubsub.subscribe(f"notification:{1}:chat_id")
-    await redis.publish(f"notification:{1}:chat_id", json.dumps({"success": True}))
-
-    flag = False
-    for _ in range(5):
-        data = await notification.get_message(pubsub)
-        flag = data == {"success": True}
-        if flag:
-            break
-    assert flag
+    assert message is not None
+    assert json.loads(message["data"]) == {
+        "action": "NewMessage",
+        "data": {"content": "hello"},
+    }
 
 
-async def test_listen(redis: Redis):
-    count = 0
-    notification = NotificationMessages()
+async def test_listen_returns_notification_message(redis: Redis) -> None:
+    async def publish() -> None:
+        await asyncio.sleep(0.05)
+        await notification_messages.send_message(
+            redis,
+            chat_id=1,
+            action="NewMessage",
+            data={"content": "hello"},
+        )
 
-    await notification.subscribe(redis, user_id=1, channel_ids=[2])
-    await redis.publish(f"notification:{2}:chat_id", json.dumps({"success": True}))
+    async def first_message() -> NotificationMessage:
+        async for message in notification_messages.listen(
+            redis,
+            chat_ids=[1],
+            get_chat_ids=lambda: [1],
+            sleep=0,
+        ):
+            if message is not None:
+                return message
+        raise AssertionError("notification_messages was not received")
 
-    async for data in notification.listen(user_id=1, sleep=0):
-        if data is not None:
-            assert data == {"success": True}
-            break
-        count += 1
-        if count > 5:
-            raise AssertionError
+    publisher = asyncio.create_task(publish())
+    try:
+        message = await asyncio.wait_for(first_message(), timeout=1)
+    finally:
+        await publisher
+
+    assert isinstance(message, NotificationMessage)
+    assert message.action == "NewMessage"
+    assert message.data == {"content": "hello"}
+
+
+def test_websocket_notification_response_from_message() -> None:
+    message = NotificationMessage(action="NewMessage", data={"content": "hello"})
+
+    response = WebSocketNotificationResponse(
+        action=message.action,
+        data=message.data,
+    )
+
+    assert response.model_dump() == {
+        "action": "NewMessage",
+        "message": None,
+        "data": {"content": "hello"},
+    }

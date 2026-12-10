@@ -33,6 +33,10 @@ class VerifyCodeSettings(BaseModel):
     interval: int
 
 
+class MessageSettings(BaseModel):
+    max_files: int
+
+
 class FileSettings(BaseModel):
     image_formats: list[str]
     base_image_format: str
@@ -44,6 +48,7 @@ class S3Settings(BaseModel):
     password: str
     user_bucket: str
     chat_bucket: str
+    message_media: str
 
 
 class EmailSettings(BaseModel):
@@ -60,6 +65,7 @@ class Settings(BaseSettings):
     jwt: JWTSettings
     password: PasswordSettings
     verify_code: VerifyCodeSettings
+    message: MessageSettings
     file: FileSettings
     s3: S3Settings
     email: EmailSettings

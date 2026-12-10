@@ -22,11 +22,27 @@ class UserResponse(BaseModel):
     id: int
     username: str
     name: str
-    email: EmailStr
     description: str | None
     create_at: int
     image: str | None
     type_status: bool
+
+
+class UserQuery(BaseModel):
+    id: int | None = None
+    username: str | None = None
+    name: str | None = None
+    description: str | None = None
+    create_at: int | None = None
+    image: str | None = None
+    type_status: bool | None = None
+
+
+class UserSearchQuery(BaseModel):
+    username: str | None = None
+    name: str | None = None
+    description: str | None = None
+    image: str | None = None
 
 
 class UpdateUserData(UpdateData):

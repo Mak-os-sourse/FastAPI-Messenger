@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crud import ObjectSession, chat_relationships_crud, invitation_crud
 from app.models import Chat, ChatRelationships, Invitation
+from app.services.notification_messages import notification_chat_registry
 from tests.factories import (
     ChatGroupFactory,
     ChatRelationshipsFactory,
@@ -30,6 +31,7 @@ async def test_join_public_chat_group(
     assert res.status_code == 200
     assert result["success"]
     assert data is not None
+    assert chat.chat_id in notification_chat_registry.get_chat_ids(user.id)
 
 
 async def test_join_private_chat_group(
@@ -79,9 +81,10 @@ async def test_accept_join_chat_group(
     assert result["success"]
     assert data is not None
     assert data.role_id == role.id
+    assert chat_relation.chat_id in notification_chat_registry.get_chat_ids(invitation.user_id)
 
 
-async def test_leave_chat_group(session: ObjectSession, client: AsyncClient, auth_user):
+async def test_leave_chat_group(session: AsyncSession, client: AsyncClient, auth_user):
     chat = await ChatRelationshipsFactory.create(is_owner=False)
     auth_user(chat.user)
 
@@ -311,3 +314,102 @@ async def test_invitation_factory_creates_group_chat(session: AsyncSession):
 
     assert chat is not None
     assert chat.type == "group"
+
+
+async def test_banned_user_cannot_leave_chat(client: AsyncClient, auth_user):
+    relation = await ChatRelationshipsFactory.create(is_banned=True)
+    auth_user(relation.user)
+
+    res = await client.post(f"/chat/group/members/{relation.chat_id}/leave")
+
+    assert res.status_code == 403
+
+
+async def test_owner_cannot_be_banned(
+    session: AsyncSession,
+    client: AsyncClient,
+    auth_user,
+):
+    owner = await ChatRelationshipsFactory.create(is_owner=True)
+    manager_role = await RoleFactory.create(
+        chat_id=owner.chat_id,
+        can_ban_members=True,
+    )
+    manager = await UserFactory.create()
+    await ChatRelationshipsFactory.create(
+        chat_id=owner.chat_id,
+        user=manager,
+        role_id=manager_role.id,
+    )
+    auth_user(manager)
+
+    res = await client.post(
+        f"/chat/group/members/{owner.chat_id}/ban",
+        json={"user_id": owner.user_id},
+    )
+
+    await session.refresh(owner)
+
+    assert res.status_code == 403
+    assert owner.is_banned is False
+
+
+async def test_unban_member_by_owner(
+    session: AsyncSession,
+    client: AsyncClient,
+    auth_user,
+):
+    owner = await ChatRelationshipsFactory.create(is_owner=True)
+    member = await ChatRelationshipsFactory.create(chat_id=owner.chat_id)
+    auth_user(owner.user)
+
+    banned = await client.post(
+        f"/chat/group/members/{owner.chat_id}/ban",
+        json={"user_id": member.user_id},
+    )
+    await session.refresh(member)
+    assert banned.status_code == 200
+    assert member.is_banned is True
+
+    unbanned = await client.post(
+        f"/chat/group/members/{owner.chat_id}/unban",
+        json={"user_id": member.user_id},
+    )
+    await session.refresh(member)
+
+    assert unbanned.status_code == 200
+    assert member.is_banned is False
+
+
+async def test_unban_member_requires_permission(
+    client: AsyncClient,
+    auth_user,
+):
+    owner = await ChatRelationshipsFactory.create(is_owner=True)
+    member = await ChatRelationshipsFactory.create(
+        chat_id=owner.chat_id,
+        is_banned=True,
+    )
+    auth_user(member.user)
+
+    res = await client.post(
+        f"/chat/group/members/{owner.chat_id}/unban",
+        json={"user_id": member.user_id},
+    )
+
+    assert res.status_code == 403
+
+
+async def test_unban_unknown_member(
+    client: AsyncClient,
+    auth_user,
+):
+    owner = await ChatRelationshipsFactory.create(is_owner=True)
+    auth_user(owner.user)
+
+    res = await client.post(
+        f"/chat/group/members/{owner.chat_id}/unban",
+        json={"user_id": 999999},
+    )
+
+    assert res.status_code == 403

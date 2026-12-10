@@ -6,7 +6,7 @@ from app.crud import ObjectSession, role_crud
 from app.deps.auth import auth_user
 from app.deps.chat import get_chat_user
 from app.deps.session import get_object_session
-from app.exc.chat import UserNoRights
+from app.exc.chat import UserBanned, UserNoRights
 from app.exc.role import RoleNotFound
 from app.models import ChatRelationships, Role, User
 
@@ -16,6 +16,9 @@ async def get_request_role(
     relation: ChatRelationships,
     **kwargs: Any,
 ) -> Role | None:
+    if relation.is_banned and not relation.is_owner:
+        raise UserBanned()
+
     if relation.chat.type != "group":
         raise UserNoRights()
 

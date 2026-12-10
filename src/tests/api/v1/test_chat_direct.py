@@ -2,6 +2,7 @@ from httpx import AsyncClient
 
 from app.crud import ObjectSession
 from app.models import Chat, ChatDirect
+from app.services.notification_messages import notification_chat_registry
 from tests.factories import ChatDirectFactory, ChatFactory, UserFactory
 
 
@@ -22,6 +23,8 @@ async def test_create_chat_direct(object_session: ObjectSession, client: AsyncCl
     assert result["user_id_one"] in (user.id, companion.id)
     assert result["user_id_two"] in (user.id, companion.id)
     assert chat.type == "direct"
+    assert result["id"] in notification_chat_registry.get_chat_ids(user.id)
+    assert result["id"] in notification_chat_registry.get_chat_ids(companion.id)
 
 
 async def test_delete_chat_direct(object_session: ObjectSession, client: AsyncClient, auth_user):
